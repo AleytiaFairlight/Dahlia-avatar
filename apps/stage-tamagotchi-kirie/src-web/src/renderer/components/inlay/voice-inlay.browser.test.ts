@@ -1,10 +1,10 @@
 import type { VoiceHostSnapshot, VoiceInputCommand } from '@proj-airi/stage-ui/services/speech/bus'
 
-import type { BackdropRegion } from '../../composables/window-backdrop'
 import type { ElectronWindowBackdropStatus as WindowBackdropStatus } from '../../../shared/eventa'
+import type { BackdropRegion } from '../../composables/window-backdrop'
 
 import { defineInvokeHandler } from '@moeru/eventa'
-import { backdropSurfaceHostKey, useBackdropSurface } from '@proj-airi/stage-ui/composables/backdrop-surface'
+import { backdropSurfaceHostKey } from '@proj-airi/stage-ui/composables/backdrop-surface'
 import { getSpeechBusContext, voiceInputCommand, voiceSnapshotChanged } from '@proj-airi/stage-ui/services/speech/bus'
 import { createPinia, disposePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

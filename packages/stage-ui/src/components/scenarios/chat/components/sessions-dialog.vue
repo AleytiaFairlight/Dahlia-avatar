@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { ChatSessionsPlace } from '../../../../types/chat-session'
 import type { SessionRow } from './sessions-list.vue'
 
 import { BottomDrawer } from '@proj-airi/ui'
@@ -29,9 +28,6 @@ const emit = defineEmits<{
   'update:open': [open: boolean]
   'openCharacter': []
 }>()
-
-/** The place of the list. The owner can keep it, so the list opens where the user left it. */
-const place = defineModel<ChatSessionsPlace>('place', { default: () => ({ kind: 'all' }) })
 
 const { t } = useI18n()
 // Every open starts outside selection mode, so a closed list never keeps a selection.

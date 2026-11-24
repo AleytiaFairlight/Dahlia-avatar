@@ -347,14 +347,14 @@ export const useChatSessionStore = defineStore('chat-session', () => {
         if (characterIndex)
           characterIndex.sessions[sessionId] = updatedMeta
         changed = true
-      }
 
-      const stored = await chatSessionsRepo.getSession(sessionId)
-      if (stored) {
-        await chatSessionsRepo.saveSession(sessionId, {
-          meta: updatedMeta,
-          messages: stored.messages,
-        })
+        const stored = await chatSessionsRepo.getSession(sessionId)
+        if (stored) {
+          await chatSessionsRepo.saveSession(sessionId, {
+            meta: updatedMeta,
+            messages: stored.messages,
+          })
+        }
       }
 
       if (changed && target)

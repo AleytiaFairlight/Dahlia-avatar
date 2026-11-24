@@ -3,7 +3,6 @@ import type { BrowserWindow } from 'electron'
 import type { FullscreenMode, FullscreenSurfaceId } from '../shared/eventa'
 import type { FileLoggerHandle } from './app/file-logger'
 import type { ComputerUseApprovalRequest } from './services/airi/computer-use/requests'
-import type { AutoUpdater } from './services/electron/auto-updater'
 import type { ChatWindowManager } from './windows/chat'
 import type { SettingsWindowManager } from './windows/settings'
 import type { FullscreenPlace } from './windows/shared/fullscreen'
@@ -51,13 +50,10 @@ import { setupDahliaWorkflowBrowser } from './dahlia-workflow-browser'
 import { emitAppBeforeQuit, emitAppWindowAllClosed } from './libs/bootkit/lifecycle'
 import { getRendererRoot, setElectronMainDirname } from './libs/electron/location'
 import { createI18n } from './libs/i18n'
-import { setupAppleSpeechTranscriptionService } from './services/airi/apple-speech-transcription'
-import { setupAppleVisionService } from './services/airi/apple-vision'
 import { setupServerChannel } from './services/airi/channel-server'
 import { setupComputerUse } from './services/airi/computer-use'
 import { PendingActionManager } from './services/airi/computer-use/action-manager'
 import { setupChatRequests } from './services/airi/computer-use/requests'
-import { setupGodotStageManager } from './services/airi/godot-stage'
 import { setupHomeAssistant } from './services/airi/home-assistant'
 import { setupBuiltInServer } from './services/airi/http-server'
 import { IOTraceHub } from './services/airi/io-trace-hub'
@@ -358,18 +354,6 @@ app.whenReady().then(async () => {
     build: async () => setupBuiltInServer({ servers: [] }),
   })
 
-  const godotStageManager = injeca.provide('modules:godot-stage-manager', {
-    build: async () => setupGodotStageManager(),
-  })
-
-  const appleSpeechTranscription = injeca.provide('modules:apple-speech-transcription', {
-    build: ({ on }) => setupAppleSpeechTranscriptionService({ on }),
-  })
-
-  const appleVision = injeca.provide('modules:apple-vision', {
-    build: ({ on }) => setupAppleVisionService({ on }),
-  })
-
   const pendingActions = injeca.provide('services:pending-actions', () => new PendingActionManager())
   const terminalApproval = injeca.provide('windows:terminal-approval', {
     dependsOn: { actions: pendingActions, i18n, serverChannel },
@@ -645,7 +629,7 @@ app.whenReady().then(async () => {
   }
 
   injeca.invoke({
-    dependsOn: { mainWindow, tray, serverChannel, airiHttpServer, godotStageManager, pluginHost, mcpManager, approvalGrantHandlers, onboardingWindow: onboardingWindowManager, widgetsWindow: widgetsManager, spotlightWindow, artistryConfig },
+    dependsOn: { mainWindow, tray, serverChannel, airiHttpServer, pluginHost, mcpManager, approvalGrantHandlers, onboardingWindow: onboardingWindowManager, widgetsWindow: widgetsManager, spotlightWindow, artistryConfig },
     callback: async (deps) => {
       const { context } = createContext(ipcMain)
       setupHomeAssistant(context)

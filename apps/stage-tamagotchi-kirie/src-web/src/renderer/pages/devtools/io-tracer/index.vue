@@ -28,11 +28,11 @@ const TAB_BAR_CENTER_Y = 26
 
 onMounted(() => {
   if (!inFullscreenPanel)
-    void centerSystemControls({ centerY: TAB_BAR_CENTER_Y })
+    void centerSystemControls(TAB_BAR_CENTER_Y)
 })
 onUnmounted(() => {
   if (!inFullscreenPanel)
-    void centerSystemControls({})
+    void centerSystemControls()
 })
 </script>
 

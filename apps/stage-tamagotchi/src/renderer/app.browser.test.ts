@@ -32,7 +32,6 @@ import {
   electronApplyServerChannelConfig,
   electronGetServerChannelConfig,
   electronGetWindowLifecycleState,
-  electronGodotStageGetStatus,
   electronMcpGetRuntimeStatus,
   electronMcpListTools,
   i18nGetLocale,
