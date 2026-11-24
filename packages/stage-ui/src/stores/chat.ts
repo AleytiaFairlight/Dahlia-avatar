@@ -1801,11 +1801,17 @@ export const useChatStore = defineStore('chat', () => {
     store: (sessionId, message) => chatSession.storeMessage(sessionId, message),
   })
 
+  /** Messages already in memory. This read does not load a session and it does not write. */
+  function getSessionMessagesIfLoaded(sessionId: string) {
+    return chatSession.getSessionMessagesIfLoaded(sessionId)
+  }
+
   return {
     sending,
     activeTurns,
     activeChatReady,
     chatReadyFor,
+    getSessionMessagesIfLoaded,
     activeSendSessionId,
     activeStreamingMessage,
     backgroundTasks,
