@@ -72,7 +72,7 @@ docs:
   danmaku: Message feed
   pin: Keep on top
   fold: Hide chat
-  conversations: Conversations
+  conversations: Chats
   composer:
     show: Show the message box
     hide: Hide the message box
@@ -102,7 +102,7 @@ docs:
     open: Show context
     close: Hide context
     title: Context usage
-    empty: This conversation has not sent a model request yet.
+    empty: This chat has not sent a model request yet.
     bytes: Serialized size
     bytes-note: Category sizes are UTF-8 bytes of the serialized projection, not tokens.
     text: Text

@@ -1065,7 +1065,7 @@ pages:
       title: MCP servers
       terminal:
         title: Bundled Terminal
-        description: Connect the bundled Terminal tools. Commands need approval by default. Enable Turbo for a conversation from the chat composer. Save and restart to apply.
+        description: Connect the bundled Terminal tools. Commands need approval by default. Enable Turbo for a chat from the chat composer. Save and restart to apply.
         restore: Show Terminal requests
         approval: Terminal approval
         approve: Approve once

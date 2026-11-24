@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ChatSessionsPlace } from '../../../../types/chat-session'
 import type { SessionRow } from './sessions-list.vue'
 
 import { BottomDrawer } from '@proj-airi/ui'
@@ -13,7 +14,8 @@ const props = withDefaults(defineProps<{
   rows: SessionRow[]
   isDesktop: boolean
   isCreatingSession: boolean
-  desktopMode?: 'dialog' | 'popover'
+  /** `inline` renders the list in place, without a surface, and ignores `open`. A window that keeps the list beside the chat uses it. */
+  desktopMode?: 'dialog' | 'popover' | 'inline'
 }>(), {
   desktopMode: 'dialog',
 })
@@ -25,7 +27,11 @@ const emit = defineEmits<{
   'renameSession': [payload: { sessionId: string, title: string }]
   'selectSession': [sessionId: string]
   'update:open': [open: boolean]
+  'openCharacter': []
 }>()
+
+/** The place of the list. The owner can keep it, so the list opens where the user left it. */
+const place = defineModel<ChatSessionsPlace>('place', { default: () => ({ kind: 'all' }) })
 
 const { t } = useI18n()
 // Every open starts outside selection mode, so a closed list never keeps a selection.
@@ -42,8 +48,22 @@ function preserveTriggerFocus(event: Event) {
 </script>
 
 <template>
+  <div v-if="desktopMode === 'inline'" data-testid="sessions-inline" :class="['h-full min-h-0 py-2 pl-2']">
+    <SessionsList
+      v-model:selecting="selecting"
+      compact
+      :class="['h-full']"
+      :rows="rows"
+      :is-creating-session="isCreatingSession"
+      @new-session="emit('newSession')"
+      @rename-session="emit('renameSession', $event)"
+      @select-session="emit('selectSession', $event)"
+      @delete-session="emit('deleteSession', $event)"
+      @delete-sessions="emit('deleteSessions', $event)"
+    />
+  </div>
   <BottomDrawer
-    v-if="!isDesktop"
+    v-else-if="!isDesktop"
     :model-value="open"
     :title="t('stage.chat.sessions.title')"
     minimum-height="half"
@@ -101,7 +121,7 @@ function preserveTriggerFocus(event: Event) {
       <DialogContent
         :aria-describedby="undefined"
         :class="[
-          'pointer-events-auto fixed left-1/2 top-1/2 z-[9999] max-h-[80dvh] max-w-md w-[92dvw] flex flex-col rounded-3xl p-5',
+          'pointer-events-auto left-1/2 top-1/2 z-[9999] max-h-[80dvh] max-w-md w-[92dvw] flex flex-col rounded-3xl p-5',
           '-translate-x-1/2 -translate-y-1/2 bg-neutral-50 text-neutral-900 shadow-xl outline-none dark:bg-neutral-900 dark:text-neutral-100',
           'data-[state=closed]:animate-contentHide data-[state=open]:animate-contentShow',
         ]"

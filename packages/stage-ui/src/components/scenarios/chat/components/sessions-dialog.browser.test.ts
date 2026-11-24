@@ -30,7 +30,6 @@ function createTestI18n() {
               'current': 'Current',
               'cancel': 'Cancel',
               'confirm-delete': 'Delete this conversation and its messages?',
-              'cloud-badge': 'Cloud synced',
               'rename': 'Rename conversation',
               'rename-input': 'Conversation name',
               'rename-placeholder': 'Enter a conversation name',
@@ -95,6 +94,35 @@ function createHarness(rows = [
 }
 
 describe('sessions dialog actions', () => {
+  it('renders the list in place beside the chat in the inline mode', async () => {
+    const rows = [
+      { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now', characterName: 'Airi' },
+    ]
+    const screen = await render(defineComponent({
+      components: { SessionsDialog },
+      setup() {
+        return { rows, selected: ref('none') }
+      },
+      template: `
+        <SessionsDialog
+          :open="false"
+          :rows="rows"
+          :is-desktop="false"
+          :is-creating-session="false"
+          desktop-mode="inline"
+          @select-session="selected = $event"
+        />
+        <output aria-label="selected-session-id">{{ selected }}</output>
+      `,
+    }), { global: { plugins: [createTestI18n()] } })
+
+    // A closed state and a narrow width still show the list: the window keeps it as a column.
+    await expect.element(screen.getByTestId('sessions-inline')).toBeVisible()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    await screen.getByRole('button', { name: /^First chat/ }).click()
+    await expect.element(screen.getByLabelText('selected-session-id')).toHaveTextContent('session-one')
+  })
+
   it('opens the compact desktop list from its conversation trigger', async () => {
     const rows = [
       { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now' },
@@ -153,12 +181,13 @@ describe('sessions dialog actions', () => {
     }), { global: { plugins: [createTestI18n()] } })
 
     await screen.getByRole('button', { name: 'Current chat' }).click()
-    await screen.getByRole('button', { name: 'Delete conversation: Second chat' }).click()
+    // The first press on the row delete only arms its confirmation.
+    await screen.getByRole('button', { name: 'Delete: Second chat' }).click()
 
-    await expect.element(screen.getByRole('button', { name: 'Confirm delete: Second chat' })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
     await expect.element(screen.getByLabelText('deleted-session-id')).toHaveTextContent('none')
 
-    await screen.getByRole('button', { name: 'Confirm delete: Second chat' }).click()
+    await screen.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect.element(screen.getByLabelText('deleted-session-id')).toHaveTextContent('session-two')
   })
 
