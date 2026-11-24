@@ -116,6 +116,7 @@ interface SetupTrayParams {
   appConfig: Config<typeof globalAppConfigSchema>
   /** Dahlia: the quick chat beside the tray icon. */
   quickChat?: DahliaQuickChat
+  terminalApproval: { restore: () => void }
 }
 
 const setupTrayOnce = once((params: SetupTrayParams): void => {
@@ -157,6 +158,7 @@ const setupTrayOnce = once((params: SetupTrayParams): void => {
         ? [{ label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.quick_chat'), click: () => void params.quickChat?.toggle(appTray.getBounds()) }]
         : [],
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.show'), click: () => toggleWindowShow(params.mainWindow) },
+      { label: params.i18n.t('settings.pages.modules.mcp-server.terminal.restore'), click: params.terminalApproval.restore },
       { type: 'separator' },
       {
         label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.adjust_sizes'),
