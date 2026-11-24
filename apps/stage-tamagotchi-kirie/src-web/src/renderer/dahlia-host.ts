@@ -8,12 +8,11 @@
 
 import type { InvokeEventa } from '@moeru/eventa'
 
-import { defineInvoke } from '@moeru/eventa'
-
-import { dahliaGetHostName, dahliaGetPcState, dahliaGetSshSettings, dahliaRunNetworkScan, dahliaRunPowerShell, dahliaRunSsh, dahliaShowGhostCursor, dahliaTakeErrorReports } from '../shared/eventa/dahlia'
-import { dahliaGameLauncherCall, dahliaSceneCall, dahliaScreenCall, dahliaWindowCall, dahliaWorkflowCall } from '../shared/eventa/dahlia'
 import type { DahliaHostCallAnswer, DahliaHostCallRequest } from '../shared/eventa/dahlia'
 
+import { defineInvoke } from '@moeru/eventa'
+
+import { dahliaGameLauncherCall, dahliaGetHostName, dahliaGetPcState, dahliaGetSshSettings, dahliaRunNetworkScan, dahliaRunPowerShell, dahliaRunSsh, dahliaSceneCall, dahliaScreenCall, dahliaShowGhostCursor, dahliaTakeErrorReports, dahliaWindowCall, dahliaWorkflowCall } from '../shared/eventa/dahlia'
 import { initializeHostContext } from './host-context/owner'
 
 type DahliaCall = InvokeEventa<DahliaHostCallAnswer, DahliaHostCallRequest>
@@ -45,7 +44,7 @@ function encodeRequest(value: unknown): unknown {
   return value
 }
 
-async function callHost(call: DahliaCall, request: Record<string, unknown>): Promise<Record<string, any>> {
+async function callHost(call: DahliaCall, request: Record<string, unknown>): Promise<Record<string, unknown>> {
   const invoke = defineInvoke(initializeHostContext().context, call)
   const answer = await invoke({ json: JSON.stringify(encodeRequest(request)) })
   const parsed = JSON.parse(answer.json) as { ok?: boolean, error?: string, [field: string]: unknown }
@@ -55,27 +54,27 @@ async function callHost(call: DahliaCall, request: Record<string, unknown>): Pro
 }
 
 /** A request to the host's window helper (find/capture/tap/swipe/key/show/foreground/read-text/frame/peek/watch-events/watch-stop/system). */
-export async function dahliaWindow(request: Record<string, unknown>): Promise<Record<string, any>> {
+export async function dahliaWindow(request: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await callHost(dahliaWindowCall, request)
 }
 
 /** A request to the host's screen capture (screenshot/record-source/record-done/save-recording/save-picture). */
-export async function dahliaScreen(request: Record<string, unknown>): Promise<Record<string, any>> {
+export async function dahliaScreen(request: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await callHost(dahliaScreenCall, request)
 }
 
 /** A request to the host's scene model files (status/install/describe). */
-export async function dahliaScene(request: Record<string, unknown>): Promise<Record<string, any>> {
+export async function dahliaScene(request: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await callHost(dahliaSceneCall, request)
 }
 
 /** A request to the host's game launcher (find/launch). */
-export async function dahliaGameLauncher(request: Record<string, unknown>): Promise<Record<string, any>> {
+export async function dahliaGameLauncher(request: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await callHost(dahliaGameLauncherCall, request)
 }
 
 /** A request to the host's ticket-workflow browser (signin/mail_list/mail_open/ticket_read/ticket_note). */
-export async function dahliaWorkflow(request: Record<string, unknown>): Promise<Record<string, any>> {
+export async function dahliaWorkflow(request: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await callHost(dahliaWorkflowCall, request)
 }
 

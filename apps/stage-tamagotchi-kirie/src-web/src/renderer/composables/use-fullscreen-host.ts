@@ -3,10 +3,10 @@ import { onScopeDispose, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { electronFullscreenPack, electronFullscreenRequestClose } from '../../shared/eventa'
-import { getHostEventaContext } from '../host-context/owner'
-import { useHostFullscreen } from '../host-context/fullscreen'
-import { useFullscreenStore } from '../stores/fullscreen'
 import { fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
+import { useHostFullscreen } from '../host-context/fullscreen'
+import { getHostEventaContext } from '../host-context/owner'
+import { useFullscreenStore } from '../stores/fullscreen'
 
 // NOTE: `useHostFullscreen` is not re-exported from
 // `@proj-airi/stage-host-context` (the host-context `index.ts`, owned by

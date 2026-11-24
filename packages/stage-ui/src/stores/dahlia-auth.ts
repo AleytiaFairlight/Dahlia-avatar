@@ -3,10 +3,10 @@
 // check: a passed check gives this device a session for 6 hours, and the apps send the session instead of
 // the key everywhere else (dahliaBearer). This file is Dahlia's (AIRI has no such file).
 
+import { errorMessageFrom } from '@moeru/std'
 import { getActivePinia } from 'pinia'
 import { computed, reactive } from 'vue'
 
-import { errorMessageFrom } from '@moeru/std'
 import { DAHLIA_CHAT_PROVIDER_ID } from '../libs/providers/providers/dahlia'
 import { SERVER_URL } from '../libs/server'
 import { useProviderConfigStore } from './providers/config'

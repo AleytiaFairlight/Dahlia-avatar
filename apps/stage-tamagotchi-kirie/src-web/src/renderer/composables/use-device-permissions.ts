@@ -1,4 +1,5 @@
 import type { DevicePermission, DevicePermissionStatus } from '@proj-airi/stage-ui/stores/device-permissions'
+
 import type { AiriMicrophonePermissionState } from '../../shared/eventa'
 
 import { useHostMicrophonePermission } from '@proj-airi/stage-host-context'

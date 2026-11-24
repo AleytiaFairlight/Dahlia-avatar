@@ -4,8 +4,8 @@
 // dasilva333/airi. This file is Dahlia's (AIRI has no such file).
 // Kirie: widgets travel through the Kirie host's eventa transport, not Electron's.
 
-import { dahliaFloatPicturesEnabled, dahliaPictureLinksIn } from '@proj-airi/stage-ui/libs/dahlia-chat-edits'
 import { useHostEventaInvoke } from '@proj-airi/stage-host-context'
+import { dahliaFloatPicturesEnabled, dahliaPictureLinksIn } from '@proj-airi/stage-ui/libs/dahlia-chat-edits'
 
 import { widgetsAdd } from '../shared/eventa'
 

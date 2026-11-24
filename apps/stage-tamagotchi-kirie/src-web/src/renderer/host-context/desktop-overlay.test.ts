@@ -28,6 +28,6 @@ describe('kirie host desktop overlay', () => {
   it('reads the overlay readiness from the host', async () => {
     await expect(useHostDesktopOverlay()()).resolves.toEqual({ state: 'ready' })
 
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:desktop-overlay:get-readiness', {})
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:desktop-overlay:get-readiness-send', {})
   })
 })

@@ -6,10 +6,10 @@ import { useHostGlobalShortcuts } from '@proj-airi/stage-host-context'
 import { isSameKeyCombination, ShortcutFailureReasons } from '@proj-airi/stage-shared/global-shortcut'
 import { useVoicePushToTalk } from '@proj-airi/stage-ui/composables/voice-input-mode'
 import { useLocalStorage } from '@vueuse/core'
+import { isMacOS } from 'std-env'
 import { onScopeDispose, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import { isMacOS } from 'std-env'
 
 import { isSafeSpotlightAccelerator } from '../../shared/spotlight-shortcut'
 

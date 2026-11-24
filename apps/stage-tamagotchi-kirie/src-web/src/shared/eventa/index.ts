@@ -297,20 +297,20 @@ export interface ElectronUpdaterPreferences {
 export const electronGetUpdaterPreferences = defineInvokeEventa<ElectronUpdaterPreferences>('eventa:invoke:electron:auto-updater:get-preferences')
 export const electronSetUpdaterPreferences = defineInvokeEventa<ElectronUpdaterPreferences, ElectronUpdaterPreferences>('eventa:invoke:electron:auto-updater:set-preferences')
 
+export * from './app-info'
+export * from './controls-menu'
+export * from './editor'
+export * from './fullscreen'
+export * from './home-assistant'
+export * from './inlay'
+export * from './io-trace'
 export * from './plugin/assets'
 export * from './plugin/capabilities'
 export * from './plugin/host'
 export * from './plugin/tools'
-export * from './window-chrome'
-export * from './fullscreen'
-export * from './controls-menu'
-export * from './inlay'
-export * from './editor'
-export * from './app-info'
-export * from './home-assistant'
-export * from './io-trace'
 export * from './terminal-approval'
 export * from './window-backdrop'
+export * from './window-chrome'
 
 export interface DesktopOverlayReadiness {
   state: 'booting' | 'ready' | 'degraded'

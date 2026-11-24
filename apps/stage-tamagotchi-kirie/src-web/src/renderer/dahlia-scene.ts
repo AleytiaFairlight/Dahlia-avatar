@@ -29,7 +29,7 @@ function ensure() {
       const { 'Content-Type': _type, ...headers } = authHeaders() as Record<string, string>
       const installed = await dahliaScene({ op: 'install', base: SERVER_URL, headers })
       if (!installed.ok)
-        throw new Error(installed.error)
+        throw new Error(typeof installed.error === 'string' && installed.error ? installed.error : 'The scene install failed.')
       return true
     })().catch((error) => {
       console.warn('Dahlia: no scene model:', error)
@@ -60,6 +60,6 @@ export async function describeDahliaScreen(picture: HTMLImageElement): Promise<D
   context.drawImage(picture, 0, 0, canvas.width, canvas.height)
   const rgb = rgbFromRgba(context.getImageData(0, 0, canvas.width, canvas.height).data)
   const answer = await dahliaScene({ op: 'describe', rgb: Array.from(rgb), width: canvas.width, height: canvas.height })
-  last = answer.ok && answer.json ? parseDahliaScene(answer.json) : undefined
+  last = answer.ok && typeof answer.json === 'string' ? parseDahliaScene(answer.json) : undefined
   return last
 }

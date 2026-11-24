@@ -1,7 +1,7 @@
-import type { BackdropRegion } from './window-backdrop'
 import type { Component } from 'vue'
 
 import type { ElectronWindowBackdropStatus as WindowBackdropStatus } from '../../shared/eventa'
+import type { BackdropRegion } from './window-backdrop'
 
 import { backdropSurfaceHostKey, useBackdropSurface } from '@proj-airi/stage-ui/composables/backdrop-surface'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

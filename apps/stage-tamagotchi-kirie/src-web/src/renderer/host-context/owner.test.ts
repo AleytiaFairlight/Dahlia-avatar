@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
-
 import type { InvokeEventa } from '@moeru/eventa'
+
+import { describe, expect, it, vi } from 'vitest'
 
 import { useHostEventaInvoke } from './owner'
 

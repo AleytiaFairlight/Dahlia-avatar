@@ -6,9 +6,9 @@ import { useTimeoutFn } from '@vueuse/core'
 import { nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useHostInlay } from '../../host-context/inlay'
 import { useChatFloatingClickThrough } from '../../composables/use-chat-floating-click-through'
 import { useGlobalEscape } from '../../composables/use-global-escape'
+import { useHostInlay } from '../../host-context/inlay'
 
 // NOTE: `useHostInlay` is not re-exported from
 // `@proj-airi/stage-host-context` (the host-context `index.ts`, owned by

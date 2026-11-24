@@ -3,13 +3,14 @@
 // `dahlia-electron-fullscreen-compat.cs`. Follows the `chat.ts` owner module
 // pattern: invokes use the base channel id (the `-send` suffix stripped).
 
+import type { Rectangle } from 'electron'
+
 import type {
   FullscreenMode,
   FullscreenOpenRequest,
   FullscreenPack,
   FullscreenSurfaceId,
 } from '../../shared/eventa/fullscreen'
-import type { Rectangle } from 'electron'
 
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
 

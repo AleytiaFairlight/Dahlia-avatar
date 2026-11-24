@@ -25,10 +25,10 @@ import { handleHotUpdate, routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
-import { disposeHostContext, initializeHostContext, installExternalNavigation, installMicrophonePermissionStatus } from './host-context'
 import { startDahliaGamePlayer } from './dahlia-game-player'
 import { startDahliaRemoteTools } from './dahlia-remote-tools'
 import { startDahliaVoiceCheck } from './dahlia-voice-check'
+import { disposeHostContext, initializeHostContext, installExternalNavigation, installMicrophonePermissionStatus } from './host-context'
 import { i18n } from './modules/i18n'
 import { resolveRendererWindowContext } from './window-context'
 

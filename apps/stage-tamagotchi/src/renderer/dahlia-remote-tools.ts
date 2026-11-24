@@ -82,7 +82,7 @@ async function listTools(): Promise<DahliaRemoteTool[]> {
   const callMcpTool = useElectronEventaInvoke(electronMcpCallTool)
   const tools: DahliaRemoteTool[] = []
 
-  for (const descriptor of await listMcpTools().catch(() => [])) {
+  for (const descriptor of await listMcpTools(undefined).catch(() => [])) {
     tools.push({
       name: dahliaRemoteToolName(`${descriptor.serverName}_${descriptor.toolName}`),
       description: descriptor.description ?? descriptor.toolName,

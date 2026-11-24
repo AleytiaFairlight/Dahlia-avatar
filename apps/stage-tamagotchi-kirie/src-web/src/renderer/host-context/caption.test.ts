@@ -36,7 +36,7 @@ describe('kirie host caption', () => {
   it('reads the follow state from the host', async () => {
     await expect(useHostCaption().getIsFollowingWindow()).resolves.toBe(true)
 
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:caption-overlay:get-is-following-window', {})
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:caption-overlay:get-is-following-window-send', {})
   })
 
   it('follows host follow-state changes', () => {

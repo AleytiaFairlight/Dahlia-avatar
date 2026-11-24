@@ -28,18 +28,18 @@ describe('kirie host devtools', () => {
   it('opens the main window developer tools', async () => {
     await useHostDevtools().openMainDevtools()
 
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:main:devtools:open', {})
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:main:devtools:open-send', {})
   })
 
   it('opens a keyed developer tools window', async () => {
     await useHostDevtools().openDevtoolsWindow({ key: 'io-tracer', route: 'io-tracer', width: 900 })
 
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:devtools:open', { key: 'io-tracer', route: 'io-tracer', width: 900 })
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:devtools:open-send', { key: 'io-tracer', route: 'io-tracer', width: 900 })
   })
 
   it('opens the settings developer tools', async () => {
     await useHostDevtools().openSettingsDevtools()
 
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:settings:devtools:open', {})
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:settings:devtools:open-send', {})
   })
 })

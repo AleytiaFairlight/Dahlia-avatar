@@ -79,12 +79,12 @@ export interface RequestWindowPayload {
   id?: string
   route: string
   type?: string
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 }
 export interface RequestWindowPending {
   id: string
   type?: string
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 }
 
 // Local copy of Electron's `createRequestWindowEventa` factory (its index

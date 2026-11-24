@@ -1,9 +1,5 @@
 // IO-trace recording + hub bridge (Electron `io-trace-recording:*` and
-// `io-trace-hub:*` families). The Kirie host answers these from its in-host
-// trace hub (`kirie-io-trace.cs`); ids keep the Electron names. Follows the
-// `chat.ts` owner module pattern: invokes use the base channel id (the
-// `-send` suffix stripped), and the hub feed types stay the local mirrors
-// from `shared/eventa/io-trace.ts` until the typed tracer feed lands.
+// `io-trace-hub:*` families). Definitions are re-created from the base tag and the Eventa protocol sends invokes on the `-send` channel, matching the C# host (`kirie-io-trace.cs`).
 
 import type {
   ElectronIOTraceHubState,

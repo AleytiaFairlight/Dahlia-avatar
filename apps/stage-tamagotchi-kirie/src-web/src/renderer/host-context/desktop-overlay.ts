@@ -4,10 +4,11 @@
 // owner module pattern: invokes use the base channel id (the `-send` suffix
 // stripped).
 
+import type { DesktopOverlayReadiness } from '../../shared/eventa'
+
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
 
 import { getDesktopOverlayReadinessContract } from '../../shared/eventa'
-import type { DesktopOverlayReadiness } from '../../shared/eventa'
 import { initializeHostContext } from './owner'
 
 type EmptyPayload = Record<string, never>

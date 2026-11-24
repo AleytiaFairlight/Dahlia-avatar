@@ -37,13 +37,13 @@ describe('kirie host settings', () => {
     await useHostSettings().open()
 
     expect(invoke).toHaveBeenCalledOnce()
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:settings:open', {})
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:settings:open-send', {})
   })
 
   it('opens the settings window at a route', async () => {
     await useHostSettings().open('system/developer')
 
-    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:settings:open', { route: 'system/developer' })
+    expect(invoke).toHaveBeenCalledWith('eventa:invoke:electron:windows:settings:open-send', { route: 'system/developer' })
   })
 
   it('follows host navigation requests', () => {

@@ -44,8 +44,8 @@ describe('kirie host io-trace', () => {
     await trace.recording.get()
     await trace.recording.setEnabled(true)
 
-    expect(invoke).toHaveBeenNthCalledWith(1, 'eventa:invoke:electron:io-trace-recording:get', {})
-    expect(invoke).toHaveBeenNthCalledWith(2, 'eventa:invoke:electron:io-trace-recording:set-enabled', { enabled: true })
+    expect(invoke).toHaveBeenNthCalledWith(1, 'eventa:invoke:electron:io-trace-recording:get-send', {})
+    expect(invoke).toHaveBeenNthCalledWith(2, 'eventa:invoke:electron:io-trace-recording:set-enabled-send', { enabled: true })
   })
 
   it('relays recording changes with a body', () => {
@@ -69,13 +69,13 @@ describe('kirie host io-trace', () => {
     await trace.hub.setTracks(['a/b'])
     await trace.hub.unsubscribe()
 
-    expect(invoke).toHaveBeenNthCalledWith(1, 'eventa:invoke:electron:io-trace-hub:emit', { records: [{ kind: 'test' }] })
-    expect(invoke).toHaveBeenNthCalledWith(2, 'eventa:invoke:electron:io-trace-hub:ping', {})
-    expect(invoke).toHaveBeenNthCalledWith(3, 'eventa:invoke:electron:io-trace-hub:get', {})
-    expect(invoke).toHaveBeenNthCalledWith(4, 'eventa:invoke:electron:io-trace-hub:set-collecting', { collecting: true })
-    expect(invoke).toHaveBeenNthCalledWith(5, 'eventa:invoke:electron:io-trace-hub:subscribe', { tracks: '*' })
-    expect(invoke).toHaveBeenNthCalledWith(6, 'eventa:invoke:electron:io-trace-hub:set-tracks', { tracks: ['a/b'] })
-    expect(invoke).toHaveBeenNthCalledWith(7, 'eventa:invoke:electron:io-trace-hub:unsubscribe', {})
+    expect(invoke).toHaveBeenNthCalledWith(1, 'eventa:invoke:electron:io-trace-hub:emit-send', { records: [{ kind: 'test' }] })
+    expect(invoke).toHaveBeenNthCalledWith(2, 'eventa:invoke:electron:io-trace-hub:ping-send', {})
+    expect(invoke).toHaveBeenNthCalledWith(3, 'eventa:invoke:electron:io-trace-hub:get-send', {})
+    expect(invoke).toHaveBeenNthCalledWith(4, 'eventa:invoke:electron:io-trace-hub:set-collecting-send', { collecting: true })
+    expect(invoke).toHaveBeenNthCalledWith(5, 'eventa:invoke:electron:io-trace-hub:subscribe-send', { tracks: '*' })
+    expect(invoke).toHaveBeenNthCalledWith(6, 'eventa:invoke:electron:io-trace-hub:set-tracks-send', { tracks: ['a/b'] })
+    expect(invoke).toHaveBeenNthCalledWith(7, 'eventa:invoke:electron:io-trace-hub:unsubscribe-send', {})
   })
 
   it('relays hub feed, wanted tracks, and resync', () => {

@@ -18,7 +18,7 @@ function kirieInvoke<Res, Req>(id: string) {
   return defineInvokeEventa<Res, Req>(id.slice(0, -sendSuffix.length))
 }
 
-const kirieOpenWindow = kirieInvoke<boolean, { id?: string, route: string, type?: string, payload?: Record<string, any> }>(terminalApprovalWindow.openWindow.sendEvent.id)
+const kirieOpenWindow = kirieInvoke<boolean, { id?: string, route: string, type?: string, payload?: Record<string, unknown> }>(terminalApprovalWindow.openWindow.sendEvent.id)
 const kirieWindowAction = kirieInvoke<EmptyPayload, { id: string, action: 'confirm' | 'cancel' | 'close' }>(terminalApprovalWindow.windowAction.sendEvent.id)
 const kiriePageMounted = kirieInvoke<RequestWindowPending | undefined, { id?: string }>(terminalApprovalWindow.pageMounted.sendEvent.id)
 const kiriePageUnmounted = kirieInvoke<EmptyPayload, { id?: string }>(terminalApprovalWindow.pageUnmounted.sendEvent.id)
@@ -30,7 +30,7 @@ export interface TerminalApprovalOpenRequest {
   route: string
   /** The host only presents `terminal-approval` payloads, like the notice host. */
   type?: string
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 }
 
 export interface HostTerminalApproval {
