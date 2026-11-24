@@ -406,10 +406,10 @@ internal static class DahliaServerChannelConfigStore
         }
 
         return subjectCommonName == "localhost"
-            && issuerCommonName == "AIRI"
+            && issuerCommonName == "Dahlia"
             && issuerCountry == "US"
             && issuerLocality == "Local"
-            && issuerOrganizations.Contains("AIRI");
+            && issuerOrganizations.Contains("Dahlia");
     }
 }
 
