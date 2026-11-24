@@ -3,7 +3,7 @@ import type { ChatSessionMeta } from '../../../../types/chat-session'
 import type { SessionRow } from './sessions-list.vue'
 
 import { useNow } from '@vueuse/core'
-import { intlFormatDistance } from 'date-fns'
+import { compareDesc, intlFormatDistance, max } from 'date-fns'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -88,10 +88,10 @@ function activityAtFor(meta: ChatSessionMeta): number {
 }
 
 const rows = computed<SessionRow[]>(() => {
-  const referenceTime = Math.max(now.value.getTime(), Date.now())
+  const referenceTime = max([now.value, Date.now()])
   return ownedSessions.value
     .map(meta => ({ meta, activityAt: activityAtFor(meta) }))
-    .sort((first, second) => second.activityAt - first.activityAt)
+    .sort((first, second) => compareDesc(first.activityAt, second.activityAt))
     .map(({ meta, activityAt }) => ({
       meta,
       preview: previewFor(meta),

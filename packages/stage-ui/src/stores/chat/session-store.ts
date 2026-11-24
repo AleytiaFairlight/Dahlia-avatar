@@ -235,10 +235,13 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   }
 
   async function persistIndex() {
-    if (!index.value)
-      return
-    const snapshot = cloneDeep(index.value)
-    await enqueuePersist(() => chatSessionsRepo.saveIndex(snapshot))
+    // An account change replaces the index while the save waits in the queue, so the save keeps the index of the call.
+    // The copy happens when the save runs. Thus it also has the changes of the saves that queued before it.
+    const target = index.value
+    await enqueuePersist(async () => {
+      if (target)
+        await chatSessionsRepo.saveIndex(cloneDeep(target))
+    })
   }
 
   async function persistSession(sessionId: string) {
@@ -278,19 +281,33 @@ export const useChatSessionStore = defineStore('chat-session', () => {
 
   /** Persists metadata without loading message state into memory. */
   async function persistSessionMeta(sessionId: string) {
-    await enqueuePersist(async () => {
-      const meta = sessionMetas.value[sessionId]
-      if (!meta)
-        return
+    await persistSessionMetas([sessionId])
+  }
 
-      const updatedMeta = {
-        ...cloneDeep(meta),
-        updatedAt: Date.now(),
+  /**
+   * Persists the metadata of several sessions without loading their messages. Each record saves, then the index saves
+   * once, so a batch action writes the index one time. A session that another window deleted is skipped.
+   *
+   * Like the index save, the save keeps the state of the account that called it, and it reads that state when it runs.
+   */
+  async function persistSessionMetas(sessionIds: string[]) {
+    const metas = sessionMetas.value
+    const target = index.value
+    await enqueuePersist(async () => {
+      const updatedAt = Date.now()
+      let changed = false
+      for (const sessionId of sessionIds) {
+        const meta = metas[sessionId]
+        if (!meta)
+          continue
+
+        const updatedMeta = { ...cloneDeep(meta), updatedAt }
+        metas[sessionId] = updatedMeta
+        const characterIndex = target?.characters[meta.characterId]
+        if (characterIndex)
+          characterIndex.sessions[sessionId] = updatedMeta
+        changed = true
       }
-      sessionMetas.value[sessionId] = updatedMeta
-      const characterIndex = index.value?.characters[meta.characterId]
-      if (characterIndex)
-        characterIndex.sessions[sessionId] = updatedMeta
 
       const stored = await chatSessionsRepo.getSession(sessionId)
       if (stored) {
@@ -300,8 +317,8 @@ export const useChatSessionStore = defineStore('chat-session', () => {
         })
       }
 
-      if (index.value)
-        await chatSessionsRepo.saveIndex(cloneDeep(index.value))
+      if (changed && target)
+        await chatSessionsRepo.saveIndex(cloneDeep(target))
     })
   }
 
@@ -1044,8 +1061,10 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       // locally persisted title waiting for delivery.
       const remoteById = new Map(remoteChats.map(chat => [chat.id, chat]))
       const titleSyncSessions: string[] = []
-      for (const meta of Object.values(sessionMetas.value)) {
-        if (meta.userId !== currentUserId || staysLocal(meta))
+      for (const sessionId of Object.keys(sessionMetas.value)) {
+        // Each title save waits. An archive, a pin, or a move during the wait replaces the metadata, so read the latest.
+        const meta = sessionMetas.value[sessionId]
+        if (!meta || meta.userId !== currentUserId || staysLocal(meta))
           continue
         const remote = remoteById.get(meta.cloudChatId ?? meta.sessionId)
         if (!remote)
