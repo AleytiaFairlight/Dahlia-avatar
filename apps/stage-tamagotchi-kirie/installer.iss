@@ -46,6 +46,9 @@ OutputDir={#OutDir}
 OutputBaseFilename=Dahlia-Kirie-{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
+; A setup log lands in TEMP (the desktop host keeps updater-log.txt the same way);
+; it is the first thing asked for when a silent update install misbehaves.
+SetupLogging=yes
 WizardStyle=modern
 ; The app may be running when the user upgrades; ask to close it first.
 CloseApplications=yes
@@ -68,7 +71,9 @@ Name: "{autodesktop}\Dahlia"; Filename: "{app}\dahlia.exe"; Tasks: desktopicon
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
 
 [Run]
-Filename: "{app}\dahlia.exe"; Description: "Launch Dahlia"; Flags: nowait postinstall skipifsilent
+; No skipifsilent: a silent update install relaunches the host, exactly like the desktop
+; host's quitAndInstall(true, true) (silent + run after). An interactive setup still asks.
+Filename: "{app}\dahlia.exe"; Description: "Launch Dahlia"; Flags: nowait postinstall
 
 [UninstallDelete]
 ; Per-user logs live next to the exe; remove them with the app. CEF and

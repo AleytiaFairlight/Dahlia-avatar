@@ -12,6 +12,7 @@ internal sealed class OnboardingWindowManager : IDisposable
     private readonly string _rendererUrl;
     private readonly MicrophonePermissionService _microphonePermissions;
     private readonly IDisposable _openRegistration;
+    private readonly HashSet<Action> _closedCallbacks = [];
     private OnboardingWindow? _window;
     private bool _disposed;
 
@@ -45,7 +46,46 @@ internal sealed class OnboardingWindowManager : IDisposable
         }
 
         _disposed = true;
+        _closedCallbacks.Clear();
         _openRegistration.Dispose();
+    }
+
+    /// <summary>
+    /// Shows the onboarding window beside the main window.
+    /// The onboarding service calls this before moving the main window aside.
+    /// </summary>
+    public void Show()
+    {
+        Open();
+    }
+
+    /// <summary>
+    /// Reads the onboarding window bounds for the aside placement.
+    /// Returns false while the window is not open.
+    /// </summary>
+    public bool TryGetBounds(out Rect2I bounds)
+    {
+        if (_window is not null
+            && GodotObject.IsInstanceValid(_window)
+            && !_window.IsQueuedForDeletion())
+        {
+            bounds = new Rect2I(_window.Position, _window.Size);
+            return true;
+        }
+
+        bounds = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Registers a callback for the onboarding window close.
+    /// Mirrors OnboardingWindowManager.onClosed in the Electron host.
+    /// Returns an unsubscribe action.
+    /// </summary>
+    public Action OnClosed(Action callback)
+    {
+        _closedCallbacks.Add(callback);
+        return () => _closedCallbacks.Remove(callback);
     }
 
     private void Open()
@@ -83,6 +123,17 @@ internal sealed class OnboardingWindowManager : IDisposable
         if (_window == window)
         {
             _window = null;
+            foreach (var callback in _closedCallbacks.ToArray())
+            {
+                try
+                {
+                    callback();
+                }
+                catch (Exception error)
+                {
+                    GD.Print($"[onboarding] Close callback failed: {error.Message}.");
+                }
+            }
         }
     }
 }

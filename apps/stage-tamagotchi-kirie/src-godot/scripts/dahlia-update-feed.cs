@@ -28,6 +28,9 @@ internal static class DahliaUpdateFeed
     public const string GitHubReleasesApiUrl =
         "https://api.github.com/repos/AleytiaFairlight/Dahlia-avatar/releases";
 
+    public const string GitHubReleasesAtomUrl =
+        "https://github.com/AleytiaFairlight/Dahlia-avatar/releases.atom";
+
     public const string GitHubReleaseDownloadBaseUrl =
         "https://github.com/AleytiaFairlight/Dahlia-avatar/releases/download";
 
@@ -146,6 +149,63 @@ internal static class DahliaUpdateFeed
 
         var absolute = url.AbsoluteUri;
         return absolute[..absolute.LastIndexOf('/')];
+    }
+
+    /// <summary>
+    /// Reads release tags from the GitHub releases Atom feed without an XML dependency,
+    /// mirroring the desktop host's extractReleaseTagsFromAtom: only links under
+    /// /AleytiaFairlight/Dahlia-avatar/releases/tag/ count, so unrelated entries never
+    /// become releases. A tag with bad percent-encoding is skipped, never fatal.
+    /// </summary>
+    public static IReadOnlyList<string> ExtractReleaseTagsFromAtom(string atom)
+    {
+        const string marker = "/AleytiaFairlight/Dahlia-avatar/releases/tag/";
+        var tags = new List<string>();
+        var offset = 0;
+        while (offset < atom.Length)
+        {
+            var markerIndex = atom.IndexOf(marker, offset, StringComparison.Ordinal);
+            if (markerIndex < 0)
+            {
+                break;
+            }
+
+            var start = markerIndex + marker.Length;
+            var end = start;
+            while (end < atom.Length)
+            {
+                var ch = atom[end];
+                if (ch == '"' || ch == '<' || ch == '?' || ch == '&')
+                {
+                    break;
+                }
+
+                end += 1;
+            }
+
+            var rawTag = atom[start..end].Trim();
+            if (rawTag.Length > 0)
+            {
+                try
+                {
+                    // Atom encodes URLs, so decode in case future tags contain escaped
+                    // characters. Feed entries repeat across updates: keep unique order.
+                    var decodedTag = Uri.UnescapeDataString(rawTag);
+                    if (decodedTag.Length > 0 && !tags.Contains(decodedTag))
+                    {
+                        tags.Add(decodedTag);
+                    }
+                }
+                catch (UriFormatException)
+                {
+                    // Bad percent-encoding: skip the tag, keep the rest of the feed.
+                }
+            }
+
+            offset = end + 1;
+        }
+
+        return tags;
     }
 
     private static string? GetString(JsonElement entry, string name)

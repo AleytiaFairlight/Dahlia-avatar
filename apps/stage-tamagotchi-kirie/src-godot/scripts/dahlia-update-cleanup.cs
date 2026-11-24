@@ -68,10 +68,13 @@ internal static partial class DahliaUpdateCleanup
             return [];
         }
 
+        // Epoch-aware: after the 0.0 reset, 0.12.x files read "newer" by semver but belong to
+        // the replaced line, so they still go. Anything the running host would not replace
+        // itself with stays.
         return names
             .Where(name =>
                 ReleaseFileVersion(name) is string version
-                && DahliaAppVersion.Compare(version, runningVersion) < 0)
+                && DahliaAppVersion.IsUpdateAvailable(runningVersion, version))
             .ToList();
     }
 

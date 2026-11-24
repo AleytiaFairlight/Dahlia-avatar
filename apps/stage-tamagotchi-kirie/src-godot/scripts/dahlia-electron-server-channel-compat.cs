@@ -4,14 +4,16 @@ using Eventa;
 /// <summary>
 /// Compatibility answers for the renderer's <c>electron:server-channel:*</c>
 /// channels (shared <c>eventa/index.ts</c>, used by the Connection settings
-/// page and its QR pairing card). The Kirie host runs no channel server:
-/// AIRI's module bus on ws://localhost:6121 is deferred (see the Kirie
-/// README), and Dahlia's own device link uses her server (SERVER_URL
-/// fetches), not this channel. get-config/apply-config answer an in-memory
-/// stub so the settings page works instead of dropping its invokes as
-/// unregistered Eventa messages; the QR pairing payload fails closed (there
-/// is no server to pair with), which the card renders as its designed error
-/// state.
+/// page and its QR pairing card). Port of Electron's
+/// <c>src/main/services/airi/channel-server/index.ts</c>.
+///
+/// Config get/apply now runs the real normalize/persist/restart logic in
+/// <see cref="DahliaServerChannelService"/> (an in-memory store here; Main
+/// wires a persisted one, see the coordinator snippet), and QR pairing runs
+/// the real host/URL/TLS checks, failing closed with Electron's own messages
+/// when there is nothing to pair with (loopback bind, TLS off). The socket
+/// accept loop itself is still deferred (see the service docs), like the MCP
+/// manager and the files-MCP sidecar.
 /// </summary>
 internal sealed record ElectronServerChannelConfigPayload(
     JsonNode? TlsConfig,
@@ -41,41 +43,22 @@ internal static class DahliaElectronServerChannelCompat
         new("eventa:invoke:electron:server-channel:get-qr-payload");
 
     /// <summary>
-    /// Answers the settings page from an in-memory stub (there is no channel
-    /// server behind it) and fails QR pairing closed. The renderer always
-    /// sends every config field on apply, so the stub echoes what arrived.
+    /// Answers the settings page from an in-memory service (the renderer
+    /// always sends every config field on apply). Prefer
+    /// <see cref="Attach(IEventContext, DahliaServerChannelService)"/> with a
+    /// persisted service so the settings survive restarts.
     /// </summary>
     public static IDisposable Attach(IEventContext context)
     {
-        var current = new ElectronServerChannelConfigPayload(null, "127.0.0.1", string.Empty);
-        var guard = new object();
-        var get = context.RegisterInvokeHandler(
-            GetConfig,
-            (EmptyPayload _, CancellationToken _) =>
-            {
-                lock (guard)
-                {
-                    return Task.FromResult(current);
-                }
-            });
-        var apply = context.RegisterInvokeHandler(
-            ApplyConfig,
-            (ElectronServerChannelApplyPayload request, CancellationToken _) =>
-            {
-                lock (guard)
-                {
-                    current = new ElectronServerChannelConfigPayload(
-                        request.TlsConfig,
-                        request.Hostname ?? current.Hostname,
-                        request.AuthToken ?? current.AuthToken);
-                    return Task.FromResult(current);
-                }
-            });
-        var qr = context.RegisterInvokeHandler(
-            GetQrPayload,
-            (EmptyPayload _, CancellationToken _) => Task.FromException<ElectronServerChannelQrPayload>(
-                new InvalidOperationException(
-                    "The server channel isn't available in the Kirie host, so there is nothing to pair with.")));
-        return new DisposableGroup(get, apply, qr);
+        return new DahliaServerChannelService().AttachHandlers(context);
+    }
+
+    /// <summary>
+    /// Answers the settings page from the host's channel service (persisted
+    /// config, listener lifecycle, real QR checks).
+    /// </summary>
+    public static IDisposable Attach(IEventContext context, DahliaServerChannelService service)
+    {
+        return service.AttachHandlers(context);
     }
 }

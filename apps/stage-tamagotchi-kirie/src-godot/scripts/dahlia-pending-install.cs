@@ -114,21 +114,75 @@ internal static class DahliaPendingInstallIO
     {
         foreach (var name in marker.Files)
         {
-            try
-            {
-                var path = Path.Combine(stagingDirectory, name);
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-            }
-            catch
-            {
-                // Locked or gone already: tried again on a later start.
-            }
+            TryDeleteInside(stagingDirectory, name);
         }
 
         TryDelete(Path.Combine(stagingDirectory, MarkerFileName));
+    }
+
+    /// <summary>
+    /// Removes every staged file except the ones named in <paramref name="keepNames"/> and the
+    /// marker itself; returns what went. The download supersedes whatever was staged before,
+    /// and the host sweeps orphans at startup — a superseded download never lingers like the
+    /// desktop host's emptied updater cache. Names that would escape the folder are never
+    /// touched. Never throws.
+    /// </summary>
+    public static IReadOnlyList<string> SweepUnknownFiles(string stagingDirectory, IEnumerable<string> keepNames)
+    {
+        var keep = new HashSet<string>(keepNames, StringComparer.OrdinalIgnoreCase)
+        {
+            MarkerFileName,
+        };
+        var removed = new List<string>();
+        string[] names;
+        try
+        {
+            names = Directory.GetFiles(stagingDirectory).Select(Path.GetFileName).OfType<string>().ToArray();
+        }
+        catch
+        {
+            return removed;
+        }
+
+        foreach (var name in names)
+        {
+            if (keep.Contains(name))
+            {
+                continue;
+            }
+
+            if (TryDeleteInside(stagingDirectory, name))
+            {
+                removed.Add(name);
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>Deletes a staged file only when it stays inside the folder. Never throws.</summary>
+    private static bool TryDeleteInside(string stagingDirectory, string name)
+    {
+        try
+        {
+            var root = Path.GetFullPath(stagingDirectory);
+            var path = Path.GetFullPath(Path.Combine(root, name));
+            var prefix = root.EndsWith(Path.DirectorySeparatorChar)
+                ? root
+                : root + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            {
+                return false;
+            }
+
+            File.Delete(path);
+            return true;
+        }
+        catch
+        {
+            // Locked or gone already: tried again on a later start.
+            return false;
+        }
     }
 
     private static void TryDelete(string path)

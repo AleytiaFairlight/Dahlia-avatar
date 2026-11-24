@@ -1,13 +1,15 @@
 import type { ShortcutAccelerator, ShortcutFailureReason } from '@proj-airi/stage-shared/global-shortcut'
+import type { ShortcutTryEvent } from '@proj-airi/stage-ui/stores/device-permissions'
 
 import { errorMessageFrom } from '@moeru/std'
 import { useHostGlobalShortcuts } from '@proj-airi/stage-host-context'
-import { ShortcutFailureReasons } from '@proj-airi/stage-shared/global-shortcut'
+import { isSameKeyCombination, ShortcutFailureReasons } from '@proj-airi/stage-shared/global-shortcut'
 import { useVoicePushToTalk } from '@proj-airi/stage-ui/composables/voice-input-mode'
 import { useLocalStorage } from '@vueuse/core'
 import { onScopeDispose, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
+import { isMacOS } from 'std-env'
 
 import { isSafeSpotlightAccelerator } from '../../shared/spotlight-shortcut'
 
@@ -103,4 +105,77 @@ export function usePushToTalkShortcut() {
   })
 
   return hold
+}
+
+/** The binding ID of the onboarding try. It differs from the real binding, so a try never drives the voice host. */
+export const PUSH_TO_TALK_TRY_SHORTCUT_ID = 'voice-push-to-talk-try'
+
+/**
+ * Returns a function that reports presses of the Push to Talk keys in any app, for the onboarding permissions step.
+ *
+ * With Accessibility, it registers a global binding of the same keys. When the stage window already holds the keys for
+ * Push to Talk, it reports the triggers of that binding instead. Without the permission, it registers nothing. The
+ * page reads the key events of its own window itself.
+ *
+ * The host has no silent accessibility-trust query (unlike Electron's
+ * `isTrustedAccessibilityClient(false)`), so the caller gates the registration
+ * with `isTrusted`. On Kirie the try registration itself is the probe: the
+ * host grants or fails it.
+ *
+ * The returned function stops the try and removes its binding.
+ */
+export function usePushToTalkTry(isTrusted: () => Promise<boolean>) {
+  const { accelerator } = usePushToTalkShortcutSettings()
+  const { register, unregister, list, onTriggered } = useHostGlobalShortcuts()
+  /**
+   * Registrations and removals of the try binding run in order. A page starts a new try when the status changes, and
+   * the removal of the earlier try must not land after the registration of the next one, because both use one ID.
+   */
+  let queue = Promise.resolve()
+  function enqueue(task: () => Promise<void>) {
+    queue = queue.then(task).catch(error => console.error('[push-to-talk] Shortcut try failed:', errorMessageFrom(error)))
+  }
+
+  return (listener: (event: ShortcutTryEvent) => void) => {
+    const binding = { modifiers: [...accelerator.value.modifiers], key: accelerator.value.key }
+    /** The binding whose triggers come from the global hook. */
+    let globalId: string | undefined
+    let ownsBinding = false
+    let stopped = false
+
+    const stopTrigger = onTriggered((body) => {
+      if (!body || !globalId || body.id !== globalId)
+        return
+      listener({ phase: body.phase })
+    })
+
+    async function registerGlobal() {
+      if (stopped || !await isTrusted())
+        return
+      // A reloaded window can leave its earlier try binding in the host process.
+      await unregister(PUSH_TO_TALK_TRY_SHORTCUT_ID)
+      const result = await register({ id: PUSH_TO_TALK_TRY_SHORTCUT_ID, accelerator: binding, scope: 'global', receiveKeyUps: true, description: 'Push to Talk try' })
+      if (result.ok) {
+        ownsBinding = true
+        globalId = PUSH_TO_TALK_TRY_SHORTCUT_ID
+        return
+      }
+      if (result.reason !== ShortcutFailureReasons.Conflict)
+        return
+      const holder = (await list()).find(item => isSameKeyCombination(item.accelerator, binding, { isMacOS }))
+      if (!stopped && holder?.id === PUSH_TO_TALK_SHORTCUT_ID)
+        globalId = PUSH_TO_TALK_SHORTCUT_ID
+    }
+
+    enqueue(registerGlobal)
+
+    return () => {
+      stopped = true
+      stopTrigger()
+      enqueue(async () => {
+        if (ownsBinding)
+          await unregister(PUSH_TO_TALK_TRY_SHORTCUT_ID)
+      })
+    }
+  }
 }

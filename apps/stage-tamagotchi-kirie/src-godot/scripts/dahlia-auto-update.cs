@@ -69,6 +69,13 @@ internal sealed class DahliaAutoUpdateOptions
     /// <summary>Removes old Kirie release files; returns their names. Runs once at start.</summary>
     public Func<Task<IReadOnlyList<string>>>? CleanOldDownloads { get; init; }
 
+    /// <summary>
+    /// Whether a downloaded update installs immediately while the startup window is open
+    /// (the desktop host installs at start on Windows without waiting for idle). Null
+    /// never installs early: the idle and quit paths still apply.
+    /// </summary>
+    public Func<bool>? ShouldInstallAtStartup { get; init; }
+
     public Action<string>? Logger { get; init; }
 }
 
@@ -96,9 +103,11 @@ internal sealed class DahliaAutoUpdate : IDisposable
     private readonly Func<double> _idleSeconds;
     private readonly Action<string> _logger;
     private readonly Func<Task<IReadOnlyList<string>>>? _cleanOldDownloads;
+    private readonly Func<bool>? _shouldInstallAtStartup;
     private double _checkElapsed;
     private double _installElapsed;
     private bool _installing;
+    private bool _startupPending;
     private bool _disposed;
 
     public DahliaAutoUpdate(
@@ -110,6 +119,7 @@ internal sealed class DahliaAutoUpdate : IDisposable
         _idleSeconds = idleSeconds;
         _logger = options?.Logger ?? (_ => { });
         _cleanOldDownloads = options?.CleanOldDownloads;
+        _shouldInstallAtStartup = options?.ShouldInstallAtStartup;
     }
 
     public static DahliaAutoUpdate ForDisabled()
@@ -135,6 +145,11 @@ internal sealed class DahliaAutoUpdate : IDisposable
         }
 
         _source.StateChanged += OnSourceStateChanged;
+        // The startup window opens here: an update downloaded from the initial check
+        // installs without waiting for idle (the desktop host's updating-at-start flow).
+        // Start itself never checks — the host kicks one check (PollForCheck) right after —
+        // so schedule tests stay deterministic.
+        _startupPending = true;
         OnSourceStateChanged();
     }
 
@@ -179,10 +194,12 @@ internal sealed class DahliaAutoUpdate : IDisposable
 
     /// <summary>
     /// Installs a downloaded update once the computer is idle, and only once: the flag stays set
-    /// because the host quits after the install starts.
+    /// because the host quits after the install starts. The first tick also closes the startup
+    /// window: a slower download falls through to this idle path.
     /// </summary>
     public void PollForInstall()
     {
+        _startupPending = false;
         if (_installing
             || _source.Status != DahliaUpdateStatus.Downloaded
             || _idleSeconds() < IdleSecondsThreshold)
@@ -190,16 +207,7 @@ internal sealed class DahliaAutoUpdate : IDisposable
             return;
         }
 
-        _installing = true;
-        _logger($"installing {_source.Info?.Version ?? "the update"} while the computer is idle");
-        Forget(
-            _source.QuitAndInstallAsync(),
-            installFailed =>
-            {
-                _installing = false;
-                _logger($"install failed; it runs again when the host quits: {installFailed}");
-            },
-            "install failed");
+        InstallNow($"installing {_source.Info?.Version ?? "the update"} while the computer is idle");
     }
 
     /// <summary>
@@ -251,7 +259,39 @@ internal sealed class DahliaAutoUpdate : IDisposable
         {
             _logger($"downloading {_source.Info?.Version ?? "the new release"}");
             Forget(_source.DownloadUpdateAsync(), "download failed; trying again at the next check");
+            return;
         }
+
+        // The startup window: an update downloaded from the initial check installs at once
+        // on platforms the host enables (Windows, like the desktop host), instead of waiting
+        // for idle. One shot: afterwards the idle and quit paths own installs.
+        if (_source.Status == DahliaUpdateStatus.Downloaded && _startupPending)
+        {
+            _startupPending = false;
+            if (_shouldInstallAtStartup?.Invoke() == true)
+            {
+                InstallNow($"installing {_source.Info?.Version ?? "the update"} at startup");
+            }
+        }
+    }
+
+    private void InstallNow(string message)
+    {
+        if (_installing)
+        {
+            return;
+        }
+
+        _installing = true;
+        _logger(message);
+        Forget(
+            _source.QuitAndInstallAsync(),
+            installFailed =>
+            {
+                _installing = false;
+                _logger($"install failed; it runs again when the host quits: {installFailed}");
+            },
+            "install failed");
     }
 
     private async Task CleanAsync()
@@ -298,12 +338,15 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
     };
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _inflightLock = new();
     private readonly string _currentVersion;
     private readonly string _stagingDirectory;
     private readonly Action<string> _logger;
     private string? _feedBaseUrl;
     private string? _resolvedTag;
     private DahliaUpdateManifest? _pending;
+    private Task? _checkInflight;
+    private Task? _downloadInflight;
     private bool _installStarted;
     private bool _disposed;
 
@@ -329,25 +372,47 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
 
     public event Action? StateChanged;
 
-    public async Task CheckForUpdatesAsync()
+    /// <summary>
+    /// Callers that arrive while a check runs share its task, so the feed resolves once
+    /// (the desktop host shares one check promise the same way). Sequential checks still
+    /// run: the handoff clears when the run finishes.
+    /// </summary>
+    public Task CheckForUpdatesAsync()
     {
-        await _gate.WaitAsync();
-        try
+        lock (_inflightLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            SetStatus(DahliaUpdateStatus.Checking, Info);
-            var manifest = await ResolveManifestAsync();
-            if (DahliaAppVersion.IsUpdateAvailable(manifest.Version, _currentVersion))
+            _checkInflight ??= RunCheckForUpdatesAsync();
+            return _checkInflight;
+        }
+    }
+
+    private async Task RunCheckForUpdatesAsync()
+    {
+        try
+        {
+            await _gate.WaitAsync();
+            try
             {
-                _pending = manifest;
-                SetStatus(DahliaUpdateStatus.Available, new DahliaUpdateInfo(manifest.Version));
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                SetStatus(DahliaUpdateStatus.Checking, Info);
+                var manifest = await ResolveManifestAsync();
+                if (DahliaAppVersion.IsUpdateAvailable(manifest.Version, _currentVersion))
+                {
+                    _pending = manifest;
+                    SetStatus(DahliaUpdateStatus.Available, new DahliaUpdateInfo(manifest.Version));
+                }
+                else
+                {
+                    _pending = null;
+                    SetStatus(
+                        DahliaUpdateStatus.NotAvailable,
+                        new DahliaUpdateInfo(_currentVersion));
+                }
             }
-            else
+            finally
             {
-                _pending = null;
-                SetStatus(
-                    DahliaUpdateStatus.NotAvailable,
-                    new DahliaUpdateInfo(_currentVersion));
+                _gate.Release();
             }
         }
         catch (Exception error)
@@ -357,53 +422,89 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
         }
         finally
         {
-            _gate.Release();
+            lock (_inflightLock)
+            {
+                _checkInflight = null;
+            }
         }
     }
 
-    public async Task DownloadUpdateAsync()
+    /// <summary>
+    /// Callers that arrive while a download runs share its task, so a repeated 'available'
+    /// starts nothing new (the desktop host shares one download the same way). A finished
+    /// download is not repeated: callers after it return at once.
+    /// </summary>
+    public Task DownloadUpdateAsync()
     {
-        await _gate.WaitAsync();
-        try
+        lock (_inflightLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (Status == DahliaUpdateStatus.Downloaded || _pending is null)
-            {
-                return;
-            }
+            _downloadInflight ??= RunDownloadUpdateAsync();
+            return _downloadInflight;
+        }
+    }
 
-            SetStatus(DahliaUpdateStatus.Downloading, Info);
-            Directory.CreateDirectory(_stagingDirectory);
-            foreach (var file in _pending.Files)
+    private async Task RunDownloadUpdateAsync()
+    {
+        try
+        {
+            await _gate.WaitAsync();
+            try
             {
-                var path = Path.Combine(_stagingDirectory, file.Name);
-                using var response = await Http.GetAsync(file.Url);
-                response.EnsureSuccessStatusCode();
-                var bytes = await response.Content.ReadAsByteArrayAsync();
-                if (file.Sha512 is not null
-                    && !string.Equals(
-                        Convert.ToHexString(SHA512.HashData(bytes)),
-                        file.Sha512,
-                        StringComparison.OrdinalIgnoreCase))
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (Status == DahliaUpdateStatus.Downloaded || _pending is null)
                 {
-                    throw new InvalidDataException($"The staged file failed its checksum: {file.Name}");
+                    return;
                 }
 
-                await File.WriteAllBytesAsync(path, bytes);
-            }
+                SetStatus(DahliaUpdateStatus.Downloading, Info);
+                Directory.CreateDirectory(_stagingDirectory);
+                // A superseded download's files never linger: sweep everything but the
+                // pending-install marker (a dangling marker self-cleans at the next start).
+                DahliaPendingInstallIO.SweepUnknownFiles(_stagingDirectory, []);
+                foreach (var file in _pending.Files)
+                {
+                    var path = Path.Combine(_stagingDirectory, file.Name);
+                    using var response = await Http.GetAsync(file.Url);
+                    response.EnsureSuccessStatusCode();
+                    var bytes = await response.Content.ReadAsByteArrayAsync();
+                    if (file.Sha512 is not null
+                        && !string.Equals(
+                            Convert.ToHexString(SHA512.HashData(bytes)),
+                            file.Sha512,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"The staged file failed its checksum: {file.Name}");
+                    }
 
-            SetStatus(DahliaUpdateStatus.Downloaded, Info);
+                    // Land whole: a crash never leaves a partial installer behind under its
+                    // real name, so the startup path can never launch half a download.
+                    var stagingPath = path + ".part";
+                    await File.WriteAllBytesAsync(stagingPath, bytes);
+                    File.Move(stagingPath, path, overwrite: true);
+                }
+
+                SetStatus(DahliaUpdateStatus.Downloaded, Info);
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
         catch (Exception error)
         {
+            // Error, not Available: the schedule's 'available' handler downloads at once, so
+            // staying Available would retry in a tight loop. The next hourly check finds the
+            // same release again and downloads it there, as on the desktop host.
             _logger($"download failed; trying again at the next check: {error.Message}");
-            SetStatus(
-                _pending is not null ? DahliaUpdateStatus.Available : DahliaUpdateStatus.Error,
-                Info);
+            SetStatus(DahliaUpdateStatus.Error, Info);
         }
         finally
         {
-            _gate.Release();
+            lock (_inflightLock)
+            {
+                _downloadInflight = null;
+            }
         }
     }
 
@@ -503,12 +604,21 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
                 return await FetchManifestAsync($"{_feedBaseUrl}/{DahliaUpdateFeed.KirieUpdateFile}");
             }
 
-            // Dahlia's server didn't answer: ask GitHub, like the desktop host.
+            // Dahlia's server didn't answer: ask GitHub, like the desktop host: the API
+            // first, then the releases.atom fallback when the API fails with it.
             var githubTag = await FetchNewestGitHubTagAsync();
             if (githubTag is null)
             {
-                throw new InvalidDataException(
-                    $"No release found for the update feed: {error.Message}");
+                var atom = await FetchNewestAtomManifestAsync();
+                if (atom is null)
+                {
+                    throw new InvalidDataException(
+                        $"No release found for the update feed: {error.Message}");
+                }
+
+                _resolvedTag = atom.Value.Tag;
+                _feedBaseUrl = atom.Value.FeedBase;
+                return atom.Value.Manifest;
             }
 
             tag = githubTag;
@@ -561,6 +671,59 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The releases.atom fallback: the newest tag whose manifest actually downloads, newest
+    /// first. Atom entries carry no asset list, so a manifest fetch probes each tag (bounded:
+    /// at most a few release downloads' worth of 404s). Null when the feed is unreachable or
+    /// no recent tag carries the Kirie manifest.
+    /// </summary>
+    private async Task<(string Tag, string FeedBase, DahliaUpdateManifest Manifest)?> FetchNewestAtomManifestAsync()
+    {
+        string atom;
+        try
+        {
+            using var response = await Http.GetAsync(DahliaUpdateFeed.GitHubReleasesAtomUrl);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            atom = await response.Content.ReadAsStringAsync();
+        }
+        catch
+        {
+            return null;
+        }
+
+        var tags = DahliaUpdateFeed.ExtractReleaseTagsFromAtom(atom)
+            .Select(tag => new
+            {
+                Tag = tag,
+                Version = tag.StartsWith("v", StringComparison.Ordinal) ? tag[1..] : tag,
+            })
+            .Where(candidate => DahliaAppVersion.TryParse(candidate.Version, out _, out _, out _, out _))
+            .DistinctBy(candidate => candidate.Version)
+            .OrderByDescending(candidate => candidate.Version, Comparer<string>.Create(DahliaAppVersion.Compare))
+            .Take(5)
+            .Select(candidate => candidate.Tag)
+            .ToList();
+        foreach (var tag in tags)
+        {
+            var feedBase = $"{DahliaUpdateFeed.GitHubReleaseDownloadBaseUrl}/{tag}";
+            try
+            {
+                var manifest = await FetchManifestAsync($"{feedBase}/{DahliaUpdateFeed.KirieUpdateFile}");
+                return (tag, feedBase, manifest);
+            }
+            catch
+            {
+                // Not this tag (no Kirie manifest, or a desktop-only release): try older.
+            }
+        }
+
+        return null;
     }
 
     private static async Task<DahliaUpdateManifest> FetchManifestAsync(string url)
@@ -634,6 +797,19 @@ internal sealed record DahliaUpdateManifest(
             var name = nameElement.GetString();
             var fileUrl = urlElement.GetString();
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(fileUrl))
+            {
+                continue;
+            }
+
+            // The name becomes a file under the staging folder: it must be a plain file
+            // name. Anything with a directory part (or that IS a directory hop) is skipped,
+            // so a tampered manifest cannot stage outside the folder or pick the launcher.
+            // The colon check also stops drive-relative names ("C:evil") on Windows.
+            if (name.IndexOfAny(['/', '\\']) >= 0
+                || name.Contains(':')
+                || name is "." or ".."
+                || Path.IsPathRooted(name)
+                || !string.Equals(Path.GetFileName(name), name, StringComparison.Ordinal))
             {
                 continue;
             }

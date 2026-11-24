@@ -163,4 +163,22 @@ describe('useLanguage', () => {
 
     expect(setLocale).toHaveBeenCalledWith('ja')
   })
+
+  it('syncs document lang on every language switch', async () => {
+    document.documentElement.lang = ''
+    const language = ref('en')
+    const getMainLocale = vi.fn(async () => 'en')
+    const setLocale = vi.fn(async () => {})
+
+    const { restore } = useLanguage(language, getMainLocale, setLocale)
+    await restore()
+
+    language.value = 'ja'
+    await nextTick()
+    expect(document.documentElement.lang).toBe('ja')
+
+    language.value = 'zh-Hant'
+    await nextTick()
+    expect(document.documentElement.lang).toBe('zh-Hant')
+  })
 })

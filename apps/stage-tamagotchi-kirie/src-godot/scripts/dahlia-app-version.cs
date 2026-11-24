@@ -24,15 +24,33 @@ internal static partial class DahliaAppVersion
             return false;
         }
 
-        var match = VersionPattern().Match(version);
+        // Build metadata (+build) never affects precedence (semver 10): strip it so a
+        // version with metadata still parses, exactly like the desktop host's semver does.
+        var text = version.Trim();
+        var build = text.IndexOf('+');
+        if (build >= 0)
+        {
+            text = text[..build];
+        }
+
+        var match = VersionPattern().Match(text);
         if (!match.Success)
         {
             return false;
         }
 
-        major = int.Parse(match.Groups[1].Value);
-        minor = int.Parse(match.Groups[2].Value);
-        patch = int.Parse(match.Groups[3].Value);
+        // int.TryParse, not int.Parse: a crafted manifest or file name with a huge core
+        // ("99999999999999999999.0.0") reads as unparseable instead of throwing.
+        if (!int.TryParse(match.Groups[1].Value, out major)
+            || !int.TryParse(match.Groups[2].Value, out minor)
+            || !int.TryParse(match.Groups[3].Value, out patch))
+        {
+            major = 0;
+            minor = 0;
+            patch = 0;
+            return false;
+        }
+
         prerelease = match.Groups[4].Success
             ? match.Groups[4].Value.Split('.', StringSplitOptions.RemoveEmptyEntries)
             : [];
@@ -158,15 +176,45 @@ internal static partial class DahliaAppVersion
     }
 
     /// <summary>
+    /// Whether <paramref name="version"/> belongs to the line the reset replaced (the 0.8-0.12
+    /// releases; the reset happened after the 0.12 line). Anything else that parses — the 0.0
+    /// reset generation or later growth — is the new generation.
+    /// </summary>
+    public static bool IsPreResetLineVersion(string? version)
+    {
+        return TryParse(version, out var major, out var minor, out _, out _)
+            && major == 0 && minor >= 8 && minor <= 12;
+    }
+
+    /// <summary>
     /// Whether <paramref name="newest"/> should replace <paramref name="current"/>: newer by
-    /// semver, or the first release of the reset epoch on an install from before it.
+    /// semver; the first releases of the reset generation on an install from before it; and,
+    /// symmetrically, never a pre-reset release on a reset-generation install (a stale marker
+    /// or feed must not drag the host back to the old line). The desktop host gets the same
+    /// shape through allowDowngrade plus the epoch comment; Kirie applies only the targeted
+    /// epoch exception, never a blanket downgrade.
     /// </summary>
     public static bool IsUpdateAvailable(string newest, string current)
     {
-        return Compare(newest, current) > 0
-            || (IsResetEpochVersion(newest) && !IsResetEpochVersion(current));
+        if (TryParse(newest, out _, out _, out _, out _)
+            && TryParse(current, out _, out _, out _, out _))
+        {
+            var newestPreReset = IsPreResetLineVersion(newest);
+            var currentPreReset = IsPreResetLineVersion(current);
+            if (currentPreReset && !newestPreReset)
+            {
+                return true;
+            }
+
+            if (newestPreReset && !currentPreReset)
+            {
+                return false;
+            }
+        }
+
+        return Compare(newest, current) > 0;
     }
 
-    [GeneratedRegex(@"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?$")]
+    [GeneratedRegex(@"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")]
     private static partial Regex VersionPattern();
 }
