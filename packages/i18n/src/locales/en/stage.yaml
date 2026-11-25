@@ -417,3 +417,17 @@ model-assets:
     server: '{host} returned an error (HTTP {status}).'
     incomplete: The download from {host} stopped before it finished.
     unknown: 'The download stopped with an error: {error}'
+radial-menu:
+  framing:
+    label: Shot
+    presets:
+      full:
+        label: Full
+        sub: Full Body
+      bust:
+        label: Bust
+        sub: Waist Up
+      face:
+        label: Face
+        sub: Close-Up
+    calibrated-for-vrm: Framing presets are currently calibrated for VRM models.

@@ -25,6 +25,14 @@ internal static class TrayWindowGeometry
 {
     public static readonly Vector2I RecommendedLogicalSize = new(450, 600);
 
+    /// <summary>
+    /// Focus (collapsed) mode hides the tray header identity and tab switcher so the
+    /// active content fills the window. The collapsed height mirrors the Electron tray
+    /// popover collapse (620px expanded, 525px collapsed): the Kirie logical height
+    /// shrinks by the same 95px while the width stays fixed.
+    /// </summary>
+    public static readonly Vector2I CollapsedLogicalSize = new(450, 505);
+
     private const int SizeTolerance = 2;
     private const int PositionTolerance = 5;
 
@@ -117,5 +125,41 @@ internal static class TrayWindowGeometry
     {
         return Math.Abs(actual.X - target.X) <= PositionTolerance
             && Math.Abs(actual.Y - target.Y) <= PositionTolerance;
+    }
+
+    /// <summary>
+    /// Returns the target size of the focus (collapsed) state in physical pixels.
+    /// </summary>
+    public static Vector2I ResolveFocusSize(bool collapsed, float displayScale)
+    {
+        var logical = collapsed ? CollapsedLogicalSize : RecommendedLogicalSize;
+        return new Vector2I(
+            Mathf.RoundToInt(logical.X * displayScale),
+            Mathf.RoundToInt(logical.Y * displayScale));
+    }
+
+    /// <summary>
+    /// Returns the window bounds for a focus-mode change. The bottom edge stays
+    /// pinned (the tray popover anchors above the taskbar) and the result stays
+    /// inside the work area. Mirrors the Electron tray collapse, which keeps the
+    /// popover x and pins the bottom edge when the taskbar is at the bottom.
+    /// </summary>
+    public static Rect2I ResolveFocusBounds(
+        Rect2I currentBounds,
+        bool collapsed,
+        Rect2I workArea,
+        float displayScale)
+    {
+        var targetSize = ResolveFocusSize(collapsed, displayScale);
+        var width = Math.Min(targetSize.X, workArea.Size.X);
+        var height = Math.Min(targetSize.Y, workArea.Size.Y);
+        var x = Math.Clamp(currentBounds.Position.X, workArea.Position.X, workArea.End.X - width);
+        var bottom = Math.Min(currentBounds.End.Y, workArea.End.Y);
+        return new Rect2I(x, bottom - height, width, height);
+    }
+
+    public static bool IsFocusSizeMatch(Vector2I actualSize, bool collapsed, float displayScale)
+    {
+        return IsSizeMatch(actualSize, ResolveFocusSize(collapsed, displayScale));
     }
 }

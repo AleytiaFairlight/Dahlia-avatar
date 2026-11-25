@@ -20,7 +20,7 @@ import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useVoiceStore } from '@proj-airi/stage-ui/stores/voice'
 import { refDebounced } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, toRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, onUnmounted, ref, shallowRef, toRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
@@ -31,7 +31,7 @@ import ControlsIsland from '../components/stage-islands/controls-island/index.vu
 import ResourceStatusIsland from '../components/stage-islands/resource-status-island/index.vue'
 import WindowResizeBorder from '../components/window-resize-border.vue'
 
-import { defaultFullscreenSurface, electronAppIsWayland, electronFullscreenExit, electronFullscreenSetMode, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenInlay, electronOpenOnboarding } from '../../shared/eventa'
+import { defaultFullscreenSurface, electronAppIsWayland, electronCustomizerToggleVisibility, electronFullscreenExit, electronFullscreenSetMode, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenInlay, electronOpenOnboarding } from '../../shared/eventa'
 import { fullscreenHostPages, fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
 import { useFullscreenHost } from '../composables/use-fullscreen-host'
 import { provideFullscreenLayout } from '../composables/use-fullscreen-layout'
@@ -64,6 +64,17 @@ const shouldFadeOnCursorWithin = ref(false)
 
 const onboardingStore = useOnboardingStore()
 const openOnboarding = useElectronEventaInvoke(electronOpenOnboarding)
+const toggleCustomizerVisibility = useElectronEventaInvoke(electronCustomizerToggleVisibility)
+
+/**
+ * Opens the customizer window on the Desktop surface. The main process
+ * forwards `preset` to the page, so it edits the surface the opener asked for.
+ */
+async function handleOpenCustomizer(e?: Event) {
+  const group = (e as CustomEvent)?.detail?.group
+  console.info('[Main Page] [Control Strip Action] Toggling Customizer Window with group:', group)
+  await toggleCustomizerVisibility({ enabled: true, group, preset: 'Desktop' })
+}
 
 const { isOutside: isOutsideWindow } = useElectronMouseInWindow()
 // The island already pairs its cursor signal with a DOM one and owns that decision, so
@@ -563,6 +574,13 @@ watch(
 onMounted(() => {
   if (onboardingStore.needsOnboarding && new URLSearchParams(location.search).get('start-hidden') !== 'true')
     openOnboarding()
+  if (typeof window !== 'undefined')
+    window.addEventListener('control-strip:open-customizer', handleOpenCustomizer as EventListener)
+})
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined')
+    window.removeEventListener('control-strip:open-customizer', handleOpenCustomizer as EventListener)
 })
 
 const cursorPosition = computed(() => ({

@@ -2,6 +2,7 @@ menu:
   labels:
     label:
       quick_chat: Quick chat
+      companion: Companion
       show: Show
       adjust_sizes: Adjust sizes
       recommended_size: Recommended (450x600)
@@ -26,3 +27,65 @@ menu:
       devtools: DevTools
       troubleshoot_beatsync: Troubleshoot BeatSync...
       quit: Quit
+status:
+  title: Status
+  refresh: Refresh
+  loading: Loading…
+  error: Could not load status.
+  sections:
+    runtime: Runtime
+    hardware: Hardware
+  rows:
+    cpu: CPU
+    memory: Memory
+    gpu: GPU
+    app-ram: App RAM
+    idle: Idle
+    foreground-app: Foreground app
+    host-name: Host name
+    platform: Platform
+    display: Display
+    app-version: App version
+  unavailable: Unavailable
+  updated-seconds-ago: 'Updated {seconds}s ago'
+controls:
+  title: Quick Controls
+  subtitle: Quick controls for Dahlia's window, voice and stage.
+  customize: Customize...
+  add: Add
+  preset: Quick Controls Preset
+  presets:
+    basic: Basic
+    fun: Fun
+    custom: Custom
+  tiles:
+    mic: Mic
+    voice: Voice
+    chat: Chat
+    pin: Pin
+    fade: Fade
+    center: Center
+    hearing: Hearing
+    settings: Settings
+    theme: Theme
+    refresh: Reload
+    quit: Quit
+    voice-fx: Voice FX
+    dance: Dance
+    motion: Motion
+    stickers: Stickers
+    speech-bubble: Bubble
+    mood: Mood
+    chat-bubbles: Bubbles
+  status:
+    on: On
+    off: Off
+    open: Open
+    pinned: Pinned
+    normal: Normal
+    center: Center
+    reload: Reload
+    quit: Quit
+    light: Light
+    dark: Dark
+    system: System

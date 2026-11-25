@@ -63,6 +63,7 @@ internal sealed class TrayHost : IDisposable
     private MenuItem _quitItem = null!;
     private MenuItem? _quickChatItem;
     private MenuItem? _terminalRestoreItem;
+    private MenuItem? _companionItem;
     private MenuItem _inlayItem = null!;
     private MenuItem _widgetsItem = null!;
     private MenuItem _captionToggle = null!;
@@ -252,6 +253,36 @@ internal sealed class TrayHost : IDisposable
 
         _quickChatItem = item;
         GD.Print("[tray] Quick chat opener attached.");
+    }
+
+    /// <summary>
+    /// Attaches the tray companion shell (the Dahlia Pocket popover by the
+    /// tray icon) toggle after the quick-chat entry, mirroring the Electron
+    /// tray menu's companion entry. The label comes from the caller because
+    /// the frozen tray-label contracts carry no shell text.
+    /// </summary>
+    public void SetCompanionShellOpener(string label, Action toggle)
+    {
+        var item = Item(_ => label, toggle);
+        if (_companionItem is not null)
+        {
+            ReplaceRootEntry(_companionItem, item);
+        }
+        else if (_quickChatItem is not null)
+        {
+            var index = _rootOrder.IndexOf(_quickChatItem) + 1;
+            _menu.Insert(index, item);
+            _rootOrder.Insert(index, item);
+        }
+        else
+        {
+            var index = _rootOrder.IndexOf(_showItem);
+            _menu.Insert(index, item);
+            _rootOrder.Insert(index, item);
+        }
+
+        _companionItem = item;
+        GD.Print("[tray] Companion shell opener attached.");
     }
 
     /// <summary>

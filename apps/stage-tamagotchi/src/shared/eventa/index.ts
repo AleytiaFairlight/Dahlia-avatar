@@ -376,6 +376,13 @@ export const electronSpotlightShortcutSet = defineInvokeEventa<ShortcutRegistrat
 export const electronOpenSettingsDevtools = defineInvokeEventa('eventa:invoke:electron:windows:settings:devtools:open')
 export const electronOpenDevtoolsWindow = defineInvokeEventa<void, { key: string, route?: string, width?: number, height?: number, x?: number, y?: number }>('eventa:invoke:electron:windows:devtools:open')
 
+export const electronCustomizerToggleVisibility = defineInvokeEventa<void, boolean | { enabled?: boolean, group?: string, preset?: string } | undefined>('eventa:invoke:electron:windows:customizer:toggle-visibility')
+
+export const electronTrayPopoverTogglePin = defineInvokeEventa<boolean, boolean | undefined>('eventa:invoke:electron:windows:tray:toggle-pin')
+export const electronTrayPopoverGetPinState = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:tray:get-pin-state')
+export const electronTrayPopoverClose = defineInvokeEventa<void>('eventa:invoke:electron:windows:tray:close')
+export const electronTrayPopoverSetCollapsed = defineInvokeEventa<void, { collapsed: boolean }>('eventa:invoke:electron:windows:tray:set-collapsed')
+
 export interface ElectronServerChannelConfig {
   tlsConfig?: ServerOptions['tlsConfig'] | null
   authToken: string

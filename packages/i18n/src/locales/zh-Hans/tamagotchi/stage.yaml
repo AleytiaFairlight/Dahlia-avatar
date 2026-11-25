@@ -150,6 +150,58 @@ docs:
     reading-speed-value: '{count} 字/秒'
     minimum-time: 最短停留时间
     minimum-time-value: '{count} 秒'
+tray:
+  header:
+    subtitle: 准备好陪你聊天！
+    expand: 展开标题栏
+    collapse: 折叠标题栏
+    pin: 置顶窗口
+    settings: 设置
+    close: 关闭
+    mute-voice: 静音语音
+    unmute-voice: 恢复语音
+    switch-to-light-mode: 切换到亮色模式
+    switch-to-dark-mode: 切换到暗色模式
+    accent-palette: 强调色
+    reset: 重置
+  tabs:
+    chat: 聊天
+    controls: 控制
+    status: 状态
+  presets:
+    desktop: 桌面
+    basic: 基础
+    fun: 趣味
+    custom: 自定义
+  controls:
+    title: 快捷控制
+    description: 来自 Control Strip 的托盘自定义控制项。
+    customize: 自定义…
+    add: 添加
+    preset-label: 快捷控制预设
+  customizer:
+    preset: '预设：{preset}'
+    editing: '正在编辑 {preset} 界面 · 已启用 {count} 个按钮'
+  status:
+    model-tokens: 模型与 Token
+    context-usage: 上下文用量
+    range: '范围：'
+    ranges:
+      today: 今天
+      yesterday: 昨天
+      last_week: 上周
+      last_month: 上月
+    tokens: '{count} tokens'
+    loading: 加载中…
+    runtime-health: 运行状况
+    cpu: CPU（本机）
+    memory: 内存（本机）
+    gpu: 'GPU（{engine}）'
+    ram: RAM（应用）
+    stage-renderer: 舞台渲染器
+    voice-tts: 语音 / TTS
+    vision-capture: 视觉（捕捉）
+    pc-awareness: 电脑感知
 widgets:
   close: 关闭小部件
   empty:

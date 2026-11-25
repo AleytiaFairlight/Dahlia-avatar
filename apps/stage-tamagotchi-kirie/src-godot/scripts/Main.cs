@@ -25,6 +25,8 @@ public partial class Main : Node
     private NoticeWindowManager? _notice;
     private TrayHost? _tray;
     private IDisposable? _trayLabelsRegistration;
+    private TrayCompanionShellCoordinator? _trayCompanionShell;
+    private IDisposable? _trayCompanionShellRegistration;
     private DeveloperToolsService? _developerTools;
     private IDisposable? _developerToolsRegistration;
     private IDisposable? _displaySnapshotRegistration;
@@ -76,12 +78,13 @@ public partial class Main : Node
         }
         DahliaLog.Write("startup: Kirie client available.");
 
-        var registry = ChatWindowContracts.Register(
+        var registry = TrayCompanionShellEvents.Register(
+            ChatWindowContracts.Register(
             WidgetContracts.Register(
                 AiriDesktopContracts.Register(
                     DahliaContracts.Register(
                     GdKirieNotifications.Register(
-                        GdKiriePlatform.Register(new KirieEventaJsonRegistry()))))));
+                        GdKiriePlatform.Register(new KirieEventaJsonRegistry())))))));
         _eventa = _kirie.CreateEventaContext(registry);
         _platform = GdKiriePlatform.Attach(_eventa.Context, window);
         _notifications = GdKirieNotifications.Attach(_eventa.Context, window);
@@ -271,6 +274,18 @@ public partial class Main : Node
                 return Task.FromResult(new EmptyPayload());
             });
 
+        // Dahlia: the tray companion shell (popover) pin/collapse state. The
+        // host owns the state so every renderer shows the same shell, like
+        // Electron's tray window manager owns its pin/collapse flags. Close
+        // stays a logged no-op until a popover window manager lands: it will
+        // hide its window here and call TrayHost.SetCompanionShellOpener for
+        // the menu entry (the other Set*Opener hooks wait the same way).
+        _trayCompanionShell = new TrayCompanionShellCoordinator();
+        _trayCompanionShellRegistration = TrayCompanionShellEvents.Attach(
+            _eventa.Context,
+            _trayCompanionShell,
+            () => GD.Print("[tray] Companion shell close requested; no popover window hosts the shell yet."));
+
         // Dahlia: the host updates itself (dahlia-auto-update.ts parity). Development and editor
         // runs never check; packaged runs stage releases and install them idle or on quit.
         _lastInputTicksMsec = Time.GetTicksMsec();
@@ -305,6 +320,7 @@ public partial class Main : Node
         DahliaLog.Write("shutdown: host exiting.");        _autoUpdate?.Dispose();
         _nativeResize?.Dispose();
         _trayLabelsRegistration?.Dispose();
+        _trayCompanionShellRegistration?.Dispose();
         _tray?.Dispose();
         _quitRegistration?.Dispose();
         _displaySnapshotRegistration?.Dispose();

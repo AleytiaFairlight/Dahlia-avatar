@@ -35,12 +35,19 @@ vi.mock('@proj-airi/stage-host-context', () => ({
   useHostPointerPassthrough: () => hostState.setPointerPassthrough,
 }))
 
-vi.mock('../../shared/eventa', async importOriginal => ({
-  ...await importOriginal<Record<string, unknown>>(),
-  electronControlsMenuShow: defineInvokeEventa<void, MenuRequest>('eventa:invoke:electron:windows:controls-menu:show'),
-  electronControlsMenuPageMounted: defineInvokeEventa<void>(pageMountedId),
-  electronControlsMenuClosed: defineInvokeEventa<void, string | undefined>(closedId),
-}))
+vi.mock('../../shared/eventa', async (importOriginal) => {
+  const original = await importOriginal<Record<string, unknown>>()
+  // Built inside the factory: browser-mode mocks cannot reference the
+  // file's imports or constants, so the doubles resolve their own
+  // `defineInvokeEventa` and repeat the channel ids literally.
+  const { defineInvokeEventa: defineDouble } = await import('@moeru/eventa')
+  return {
+    ...original,
+    electronControlsMenuShow: defineDouble<void, MenuRequest>('eventa:invoke:electron:windows:controls-menu:show'),
+    electronControlsMenuPageMounted: defineDouble<void>('eventa:invoke:electron:windows:controls-menu:page-mounted'),
+    electronControlsMenuClosed: defineDouble<void, string | undefined>('eventa:invoke:electron:windows:controls-menu:closed'),
+  }
+})
 
 // The menu component has its own port. The page only needs its contract: the
 // anchor trigger, the action choice, and the closed report.
@@ -53,6 +60,7 @@ vi.mock('../components/stage-islands/controls-island/controls-island-menu.vue', 
       <div data-testid="controls-island-menu-stub">
         <slot name="trigger" />
         <button data-testid="menu-act" @click="$emit('action', 'center-main-window')">act</button>
+        <button data-testid="menu-hearing" @click="$emit('action', 'open-hearing')">hearing</button>
         <button data-testid="menu-close" @click="$emit('closed')">close</button>
       </div>`,
   },
@@ -104,6 +112,18 @@ describe('controlsMenu', () => {
     await page.getByTestId('menu-close').click()
 
     expect(hostState.invokes[`${closedId}-receive`]).toHaveBeenCalledWith('center-main-window')
+  })
+
+  it('reports the hearing action when the menu closes', async () => {
+    await renderPage()
+
+    await defineInvoke(hostState.context, show)(menuRequest)
+    await expect.element(page.getByTestId('controls-island-menu-stub')).toBeVisible()
+
+    await page.getByTestId('menu-hearing').click()
+    await page.getByTestId('menu-close').click()
+
+    expect(hostState.invokes[`${closedId}-receive`]).toHaveBeenCalledWith('open-hearing')
   })
 
   it('lets clicks pass through again when the window loses focus', async () => {

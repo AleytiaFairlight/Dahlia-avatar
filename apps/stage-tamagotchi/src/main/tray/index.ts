@@ -9,6 +9,7 @@ import type { setupBeatSync } from '../windows/beat-sync'
 import type { setupCaptionWindowManager } from '../windows/caption'
 import type { DahliaQuickChat } from '../windows/dahlia-quick-chat'
 import type { SettingsWindowManager } from '../windows/settings'
+import type { TrayWindowManager } from '../windows/tray'
 import type { WidgetsWindowManager } from '../windows/widgets'
 
 import { defineInvokeHandler } from '@moeru/eventa'
@@ -116,6 +117,8 @@ interface SetupTrayParams {
   appConfig: Config<typeof globalAppConfigSchema>
   /** Dahlia: the quick chat beside the tray icon. */
   quickChat?: DahliaQuickChat
+  /** Dahlia: the tray companion popover, beside the quick chat. */
+  trayWindow?: TrayWindowManager
   terminalApproval: { restore: () => void }
 }
 
@@ -156,6 +159,9 @@ const setupTrayOnce = once((params: SetupTrayParams): void => {
     const contextMenu = Menu.buildFromTemplate([
       ...params.quickChat
         ? [{ label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.quick_chat'), click: () => void params.quickChat?.toggle(appTray.getBounds()) }]
+        : [],
+      ...params.trayWindow
+        ? [{ label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.companion'), click: () => void params.trayWindow?.toggle(appTray.getBounds()) }]
         : [],
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.show'), click: () => toggleWindowShow(params.mainWindow) },
       { label: params.i18n.t('settings.pages.modules.mcp-server.terminal.restore'), click: params.terminalApproval.restore },

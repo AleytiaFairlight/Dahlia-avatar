@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Eventa;
 using GdKirie.EventaAdapter;
 using Godot;
@@ -120,3 +121,137 @@ internal sealed class TrayAppIconService : IDisposable
         }
     }
 }
+
+/// <summary>
+/// Tray companion shell (popover) state: the Chat/Controls/Status window by
+/// the tray icon. Ports the pin/collapse ownership of the sibling Electron
+/// tray popover port (<c>apps/stage-tamagotchi/src/main/windows/tray</c>,
+/// channels <c>electronTrayPopover*</c>): the host owns the pin and the
+/// collapsed flag so every renderer shows the same shell. Blur-hide (unless
+/// pinned) and placement stay with the future popover window manager, which
+/// owns engine windows. No engine calls; safe under the test harness.
+/// </summary>
+internal sealed class TrayCompanionShellCoordinator
+{
+    public bool Pinned { get; private set; }
+
+    public bool Collapsed { get; private set; }
+
+    /// <summary>
+    /// Flips the blur-hide pin, like the Electron toggle-pin handler, and
+    /// returns the pin the host kept.
+    /// </summary>
+    public bool TogglePin(bool pinned)
+    {
+        Pinned = pinned;
+        return Pinned;
+    }
+
+    /// <summary>
+    /// Collapses the shell header to its compact bar, like the Electron
+    /// set-collapsed handler.
+    /// </summary>
+    public void SetCollapsed(bool collapsed)
+    {
+        Collapsed = collapsed;
+    }
+}
+
+internal sealed record TrayPopoverCollapsedPayload(bool Collapsed);
+
+internal static class TrayCompanionShellEvents
+{
+    public static readonly InvokeEventDefinition<EmptyPayload, EmptyPayload> ClosePopover =
+        new("eventa:invoke:electron:windows:tray:close");
+
+    public static readonly InvokeEventDefinition<bool, EmptyPayload> GetPinState =
+        new("eventa:invoke:electron:windows:tray:get-pin-state");
+
+    public static readonly InvokeEventDefinition<bool, bool> TogglePin =
+        new("eventa:invoke:electron:windows:tray:toggle-pin");
+
+    public static readonly InvokeEventDefinition<EmptyPayload, TrayPopoverCollapsedPayload> SetCollapsed =
+        new("eventa:invoke:electron:windows:tray:set-collapsed");
+
+    /// <summary>
+    /// The Eventa ids, mirroring the sibling Electron port's shared/eventa
+    /// (<c>electronTrayPopoverClose</c>,
+    /// <c>electronTrayPopoverGetPinState</c>,
+    /// <c>electronTrayPopoverTogglePin</c>,
+    /// <c>electronTrayPopoverSetCollapsed</c>). The C# and TypeScript tests
+    /// assert these stay in sync (invoke channels use tag + '-send').
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> EventIds = new Dictionary<string, string>
+    {
+        ["close"] = "eventa:invoke:electron:windows:tray:close",
+        ["get-pin-state"] = "eventa:invoke:electron:windows:tray:get-pin-state",
+        ["toggle-pin"] = "eventa:invoke:electron:windows:tray:toggle-pin",
+        ["set-collapsed"] = "eventa:invoke:electron:windows:tray:set-collapsed",
+    };
+
+    /// <summary>
+    /// Registers the popover invoke payloads. The coordinator calls this
+    /// inside the <c>KirieEventaJsonRegistry</c> chain in
+    /// <c>Main._Ready</c>; it needs no existing contracts file changed.
+    /// </summary>
+    public static KirieEventaJsonRegistry Register(KirieEventaJsonRegistry registry)
+    {
+        return registry
+            .RegisterInvoke(
+                ClosePopover,
+                TrayCompanionShellJsonContext.Default.EmptyPayload,
+                TrayCompanionShellJsonContext.Default.EmptyPayload)
+            .RegisterInvoke(
+                GetPinState,
+                TrayCompanionShellJsonContext.Default.Boolean,
+                TrayCompanionShellJsonContext.Default.EmptyPayload)
+            .RegisterInvoke(
+                TogglePin,
+                TrayCompanionShellJsonContext.Default.Boolean,
+                TrayCompanionShellJsonContext.Default.Boolean)
+            .RegisterInvoke(
+                SetCollapsed,
+                TrayCompanionShellJsonContext.Default.EmptyPayload,
+                TrayCompanionShellJsonContext.Default.TrayPopoverCollapsedPayload);
+    }
+
+    /// <summary>
+    /// Answers the popover channels from a coordinator the popover manager
+    /// owns. <paramref name="closeWindow"/> hides the managed window,
+    /// mirroring the Electron close handler; pin and collapse only flip the
+    /// coordinator, which the manager reads for blur-hide.
+    /// </summary>
+    public static IDisposable Attach(
+        IEventContext context,
+        TrayCompanionShellCoordinator coordinator,
+        Action closeWindow)
+    {
+        return new DisposableGroup(
+            context.RegisterInvokeHandler(
+                ClosePopover,
+                (EmptyPayload _, CancellationToken _) =>
+                {
+                    closeWindow();
+                    return Task.FromResult(new EmptyPayload());
+                }),
+            context.RegisterInvokeHandler(
+                GetPinState,
+                (EmptyPayload _, CancellationToken _) => Task.FromResult(coordinator.Pinned)),
+            context.RegisterInvokeHandler(
+                TogglePin,
+                (bool pinned, CancellationToken _) => Task.FromResult(coordinator.TogglePin(pinned))),
+            context.RegisterInvokeHandler(
+                SetCollapsed,
+                (TrayPopoverCollapsedPayload payload, CancellationToken _) =>
+                {
+                    coordinator.SetCollapsed(payload.Collapsed);
+                    return Task.FromResult(new EmptyPayload());
+                }));
+    }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(TrayPopoverCollapsedPayload))]
+[JsonSerializable(typeof(EmptyPayload))]
+[JsonSerializable(typeof(bool))]
+internal sealed partial class TrayCompanionShellJsonContext : JsonSerializerContext;

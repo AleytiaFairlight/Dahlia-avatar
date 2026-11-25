@@ -155,6 +155,58 @@ docs:
 quick-chat:
   full: Open the full chat
   close: Close the quick chat
+tray:
+  header:
+    subtitle: Ready to chat with you!
+    expand: Expand Header
+    collapse: Collapse Header
+    pin: Pin window
+    settings: Settings
+    close: Close
+    mute-voice: Mute Voice
+    unmute-voice: Unmute Voice
+    switch-to-light-mode: Switch to Light Mode
+    switch-to-dark-mode: Switch to Dark Mode
+    accent-palette: Accent Palette
+    reset: Reset
+  tabs:
+    chat: Chat
+    controls: Controls
+    status: Status
+  presets:
+    desktop: Desktop
+    basic: Basic
+    fun: Fun
+    custom: Custom
+  controls:
+    title: Quick Controls
+    description: Your custom tray controls from Control Strip.
+    customize: Customize...
+    add: Add
+    preset-label: Quick Controls Preset
+  customizer:
+    preset: 'Preset: {preset}'
+    editing: 'Editing {preset} surface · {count} buttons enabled'
+  status:
+    model-tokens: Model & Tokens
+    context-usage: Context Usage
+    range: 'Range:'
+    ranges:
+      today: Today
+      yesterday: Yesterday
+      last_week: Last Week
+      last_month: Last Month
+    tokens: '{count} tokens'
+    loading: Loading...
+    runtime-health: Runtime & Health
+    cpu: CPU (PC)
+    memory: Memory (PC)
+    gpu: 'GPU ({engine})'
+    ram: RAM (App)
+    stage-renderer: Stage Renderer
+    voice-tts: Voice / TTS
+    vision-capture: Vision (Capture)
+    pc-awareness: PC Awareness
 widgets:
   close: Close widget
   empty:

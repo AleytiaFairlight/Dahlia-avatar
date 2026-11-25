@@ -8,7 +8,7 @@ import DahliaQuickChat from './dahlia-quick-chat.vue'
 
 const quickChat = vi.hoisted(() => vi.fn())
 
-vi.mock('../../dahlia-host', () => ({
+vi.mock('../dahlia-host', () => ({
   dahliaHostInvoke: quickChat,
 }))
 

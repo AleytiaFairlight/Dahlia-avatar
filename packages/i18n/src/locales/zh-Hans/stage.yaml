@@ -364,3 +364,17 @@ model-assets:
     server: '{host} 返回了错误（HTTP {status}）。'
     incomplete: 从 {host} 下载时中断了，模型文件不完整。
     unknown: '下载因错误中止：{error}'
+radial-menu:
+  framing:
+    label: 景别
+    presets:
+      full:
+        label: 全身
+        sub: 全身像
+      bust:
+        label: 半身
+        sub: 腰部以上
+      face:
+        label: 特写
+        sub: 面部特写
+    calibrated-for-vrm: 构图预设目前针对 VRM 模型校准。

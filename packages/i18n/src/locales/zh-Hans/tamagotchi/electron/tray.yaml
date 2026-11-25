@@ -1,6 +1,7 @@
 menu:
   labels:
     label:
+      companion: 伙伴
       show: 显示
       adjust_sizes: 调整大小...
       recommended_size: 推荐 (450x600)
@@ -25,3 +26,65 @@ menu:
       devtools: 开发者工具
       troubleshoot_beatsync: 排查「同步音律」问题...
       quit: 退出
+status:
+  title: 状态
+  refresh: 刷新
+  loading: 加载中…
+  error: 状态加载失败。
+  sections:
+    runtime: 运行时
+    hardware: 硬件
+  rows:
+    cpu: CPU
+    memory: 内存
+    gpu: GPU
+    app-ram: 应用内存
+    idle: 空闲
+    foreground-app: 前台应用
+    host-name: 主机名
+    platform: 平台
+    display: 显示器
+    app-version: 应用版本
+  unavailable: 不可用
+  updated-seconds-ago: '{seconds} 秒前更新'
+controls:
+  title: 快捷操作
+  subtitle: Dahlia 窗口、语音和舞台的快捷操作。
+  customize: 自定义...
+  add: 添加
+  preset: 快捷操作预设
+  presets:
+    basic: 基础
+    fun: 趣味
+    custom: 自定义
+  tiles:
+    mic: 麦克风
+    voice: 语音
+    chat: 聊天
+    pin: 置顶
+    fade: 悬停隐藏
+    center: 居中
+    hearing: 听觉
+    settings: 设置
+    theme: 主题
+    refresh: 重新加载
+    quit: 退出
+    voice-fx: 变声
+    dance: 跳舞
+    motion: 动作
+    stickers: 表情包
+    speech-bubble: 气泡
+    mood: 心情
+    chat-bubbles: 聊天气泡
+  status:
+    on: 开
+    off: 关
+    open: 打开
+    pinned: 置顶
+    normal: 未置顶
+    center: 居中
+    reload: 重新加载
+    quit: 退出
+    light: 亮色
+    dark: 暗色
+    system: 系统

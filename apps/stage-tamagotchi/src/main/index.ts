@@ -89,6 +89,7 @@ import { setupSettingsWindowReusableFunc } from './windows/settings'
 import { moveFullscreen } from './windows/shared/fullscreen'
 import { setupSpotlightWindowManager } from './windows/spotlight'
 import { setupTerminalApprovalWindow } from './windows/terminal-approval'
+import { setupTrayWindowManager } from './windows/tray'
 import { setupWidgetsWindowManager } from './windows/widgets'
 import { setupWorkspaceWindowManager } from './windows/workspace'
 
@@ -614,8 +615,13 @@ app.whenReady().then(async () => {
     build: async ({ dependsOn }) => setupCaptionWindowManager(dependsOn),
   })
 
+  const trayWindow = injeca.provide('windows:tray', {
+    dependsOn: { serverChannel, i18n, settingsWindow },
+    build: async ({ dependsOn }) => setupTrayWindowManager(dependsOn),
+  })
+
   const tray = injeca.provide('app:tray', {
-    dependsOn: { mainWindow, settingsWindow, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, inlayWindow, i18n, appConfig, quickChat, terminalApproval },
+    dependsOn: { mainWindow, settingsWindow, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, inlayWindow, i18n, appConfig, quickChat, terminalApproval, trayWindow },
     build: async ({ dependsOn }) => setupTray(dependsOn),
   })
 
