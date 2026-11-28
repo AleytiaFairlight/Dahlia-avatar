@@ -12,7 +12,7 @@ import { CONFIDENCE_THRESHOLD_DISABLED, useHearingStore } from '@proj-airi/stage
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
-import { SileroVad } from '@proj-airi/stage-ui/workers/vad/silero-vad'
+import { createSileroVad } from '@proj-airi/stage-ui/workers/vad/silero-vad'
 import { Alert, Button, FieldCheckbox, FieldInput, FieldRange, SettingsCard } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, shallowRef, watch } from 'vue'
@@ -152,7 +152,7 @@ async function setupAudioMonitoring() {
       throw new Error(settingsAudioDeviceStore.error || 'Microphone access was denied')
     if (startup.signal.aborted)
       return
-    const model = useVADModel.value ? new SileroVad() : undefined
+    const model = useVADModel.value ? await createSileroVad() : undefined
     loadingVAD.value = !!model
     loadedVAD.value = false
     const policy = createVoiceActivityPlugin({

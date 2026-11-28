@@ -4,7 +4,7 @@
 import type { AudioWindow } from '@proj-airi/pipelines-audio'
 
 import { useVoiceprintStore } from '../../stores/voiceprint'
-import { SileroVad } from '../../workers/vad/silero-vad'
+import { createSileroVad } from '../../workers/vad/silero-vad'
 import { computeVoiceprint } from './speaker-model'
 import { MIN_ENROLLMENT_SPEECH_SECONDS } from './voice-enrollment'
 
@@ -75,7 +75,7 @@ export async function speechOf(recordings: Float32Array[], detect: (window: Audi
  */
 export async function saveDahliaLocalVoiceprint(recordings: { samples: Float32Array, sampleRate: number }[], signal: AbortSignal): Promise<'saved' | 'too-short'> {
   const startedAt = Date.now()
-  const vad = new SileroVad()
+  const vad = await createSileroVad()
   let speech: Float32Array
   try {
     speech = await speechOf(recordings.map(r => to16k(r.samples, r.sampleRate)), (window, s) => vad.score(window, s), signal)
