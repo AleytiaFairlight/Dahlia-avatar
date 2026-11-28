@@ -38,6 +38,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       kirie_only: ${{ steps.version.outputs.kirie_only }}
+      skip_kirie: ${{ steps.version.outputs.skip_kirie }}
       release_name: ${{ steps.version.outputs.release_name }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -52,15 +53,24 @@ jobs:
           godot="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' apps/stage-tamagotchi-kirie/project.godot)"
           if [[ "$tag" == "$kirie" && "$tag" == "$godot" && "$tag" != "$desktop" ]]; then
             echo "kirie_only=true" >> "$GITHUB_OUTPUT"
+            echo "skip_kirie=false" >> "$GITHUB_OUTPUT"
             # 0.6.0-alpha.1 -> "Kirie alpha 0.6": the lane numbers major.minor.
             short="$(printf '%s' "$tag" | grep -oE '^[0-9]+\.[0-9]+' || printf '%s' "$tag")"
             echo "release_name=Kirie alpha $short" >> "$GITHUB_OUTPUT"
-          elif [[ "$tag" != "$desktop" || "$tag" != "$android" || "$tag" != "$kirie" || "$tag" != "$godot" ]]; then
+          elif [[ "$tag" == "$desktop" && "$tag" == "$android" && "$tag" == "$kirie" && "$tag" == "$godot" ]]; then
+            # Synced trio: desktop + Android + Kirie released together on one tag.
+            echo "kirie_only=false" >> "$GITHUB_OUTPUT"
+            echo "skip_kirie=false" >> "$GITHUB_OUTPUT"
+            echo "release_name=Dahlia Avatar $tag" >> "$GITHUB_OUTPUT"
+          elif [[ "$tag" == "$desktop" && "$tag" == "$android" ]]; then
+            # Desktop + Android release with Kirie on its own separate version line:
+            # Kirie isn't built here; release it separately afterwards with its own tag.
+            echo "kirie_only=false" >> "$GITHUB_OUTPUT"
+            echo "skip_kirie=true" >> "$GITHUB_OUTPUT"
+            echo "release_name=Dahlia Avatar $tag" >> "$GITHUB_OUTPUT"
+          else
             echo "::error::Tag $GITHUB_REF_NAME doesn't match the desktop ($desktop), Android ($android), Kirie ($kirie) and Godot ($godot) app versions"
             exit 1
-          else
-            echo "kirie_only=false" >> "$GITHUB_OUTPUT"
-            echo "release_name=Dahlia Avatar $tag" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
 
@@ -205,7 +215,9 @@ jobs:
   kirie:
     name: Kirie Windows
     needs: version
-    # No if: gate — the Kirie host builds for both the beta trio and Kirie-only alpha tags.
+    # Kirie builds for the synced trio and Kirie-only tags; skipped for a desktop+Android-only
+    # release (Kirie on its own version line, released separately). success() keeps a failed version check out.
+    if: ${{ success() && needs.version.outputs.skip_kirie != 'true' }}
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -365,7 +377,7 @@ jobs:
     needs: [version, windows, android, kirie]
     # A Kirie-only alpha tag skips the Windows/Android jobs, and a skipped need
     # would otherwise skip this job too. needs: itself can't be conditional.
-    if: ${{ !cancelled() && needs.kirie.result == 'success' && (needs.version.outputs.kirie_only == 'true' || (needs.windows.result == 'success' && needs.android.result == 'success')) }}
+    if: ${{ !cancelled() && (needs.kirie.result == 'success' || needs.version.outputs.skip_kirie == 'true') && (needs.version.outputs.kirie_only == 'true' || (needs.windows.result == 'success' && needs.android.result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -387,4 +399,4 @@ jobs:
           body: |
             ${{ needs.version.outputs.kirie_only == 'true' && format('{0} is a test build of Dahlia''s Godot desktop host (Project AIRI Kirie + Godot CEF), at feature parity with the Electron app. It reports to the Dahlia server.', needs.version.outputs.release_name) || 'Dahlia Avatar is Dahlia''s companion app, built from [Project AIRI](https://github.com/moeru-ai/airi) (MIT license) with Dahlia''s name and settings.' }}
 
-            ${{ needs.version.outputs.kirie_only == 'true' && format('- **Kirie (Windows)**: `Dahlia-Kirie-{0}-windows-x64-setup.exe` installs it per-user (no admin needed). It isn''t code-signed, so Windows SmartScreen may warn before it runs. `kirie-latest-x64.json` is the Kirie updater''s server-first feed. Needs 64-bit Windows; the UI runs in the Godot CEF WebView. Windows-only: screen recording needs Media Foundation and the VC++ redist. This is a test build: report what breaks before it ships on the beta line.', needs.version.outputs.version) || format('- **Windows**: `Dahlia-{0}-windows-x64-setup.exe`. The installer isn''t code-signed yet, so Windows SmartScreen may warn before it runs.\n- **Kirie (Windows)**: `Dahlia-Kirie-{0}-windows-x64-setup.exe`. It isn''t code-signed either, so SmartScreen may warn before it runs. `kirie-latest-x64.json` is the Kirie updater''s server-first feed.\n- **Android**: `Dahlia-{0}-android.apk`. It installs as its own app, next to AIRI''s.\n\nThe Windows app checks this repository''s releases for updates.', needs.version.outputs.version) }}
+            ${{ needs.version.outputs.kirie_only == 'true' && format('- **Kirie (Windows)**: `Dahlia-Kirie-{0}-windows-x64-setup.exe` installs it per-user (no admin needed). It isn''t code-signed, so Windows SmartScreen may warn before it runs. `kirie-latest-x64.json` is the Kirie updater''s server-first feed. Needs 64-bit Windows; the UI runs in the Godot CEF WebView. Windows-only: screen recording needs Media Foundation and the VC++ redist. This is a test build: report what breaks before it ships on the beta line.', needs.version.outputs.version) || (needs.version.outputs.skip_kirie == 'true' && format('- **Windows**: `Dahlia-{0}-windows-x64-setup.exe`. The installer isn''t code-signed yet, so Windows SmartScreen may warn before it runs.\n- **Android**: `Dahlia-{0}-android.apk`. It installs as its own app, next to AIRI''s.\n\nThe Windows app checks this repository''s releases for updates. Kirie (Windows) is released separately.', needs.version.outputs.version) || format('- **Windows**: `Dahlia-{0}-windows-x64-setup.exe`. The installer isn''t code-signed yet, so Windows SmartScreen may warn before it runs.\n- **Kirie (Windows)**: `Dahlia-Kirie-{0}-windows-x64-setup.exe`. It isn''t code-signed either, so SmartScreen may warn before it runs. `kirie-latest-x64.json` is the Kirie updater''s server-first feed.\n- **Android**: `Dahlia-{0}-android.apk`. It installs as its own app, next to AIRI''s.\n\nThe Windows app checks this repository''s releases for updates.', needs.version.outputs.version)) }}
