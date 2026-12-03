@@ -757,7 +757,7 @@ export const MODEL_MARKETPLACES: ModelMarketplace[] = [
     languages: ['us'],
     origin: 'GitHub',
     url: 'https://github.com/dasilva333/steam-lpk-packager',
-    description: 'Open-source companion tool to download, unpack, and convert Steam Workshop Live2DViewerEX .lpk files for AIRI.',
+    description: 'Open-source companion tool to download, unpack, and convert Steam Workshop Live2DViewerEX .lpk files for Dahlia.',
     pricing: 'free',
     notice: 'Companion Extractor Tool',
   },
