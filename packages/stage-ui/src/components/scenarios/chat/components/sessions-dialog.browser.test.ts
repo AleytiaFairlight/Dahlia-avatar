@@ -603,15 +603,16 @@ describe('sessions dialog actions', () => {
     // An inline confirmation expanded an 80px row and moved the drawer upward.
     // The production deletion label also clipped Cancel at 320px. Actions must
     // occupy the existing row height, with no change to the drawer bounds.
+    // The search field above the actions adds 50px to the drawer height.
     await page.viewport(320, 740)
     const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
     const dialog = screen.getByRole('dialog').element()
-    await expect.poll(() => Math.round(dialog.getBoundingClientRect().height)).toBe(370)
+    await expect.poll(() => Math.round(dialog.getBoundingClientRect().height)).toBe(420)
     const row = screen.getByRole('button', { name: /^Second chat/ }).element().closest('li')!
     const height = row.getBoundingClientRect().height
     await screen.getByRole('button', { name: 'Delete conversation: Second chat' }).click()
     expect(row.getBoundingClientRect().height).toBe(height)
-    expect(Math.round(dialog.getBoundingClientRect().height)).toBe(370)
+    expect(Math.round(dialog.getBoundingClientRect().height)).toBe(420)
   })
 
   it('keeps the current marker and deletion actions usable at 320 pixels', async () => {

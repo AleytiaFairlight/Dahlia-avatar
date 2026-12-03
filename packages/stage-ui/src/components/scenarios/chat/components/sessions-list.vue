@@ -2,6 +2,7 @@
 import type { ChatSessionMeta } from '../../../../types/chat-session'
 
 import { BasicButton, Button, GhostButton, Input, ScrollableArea, SwipeActionButton, SwipeActionsContent, SwipeActionsItem, SwipeActionsList, SwipeActionsRoot } from '@proj-airi/ui'
+import { watchDebounced } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -21,8 +22,11 @@ const props = withDefaults(defineProps<{
   rows: SessionRow[]
   isCreatingSession: boolean
   compact?: boolean
+  /** The owner still reads stored messages for the search, so more rows can match. */
+  searching?: boolean
 }>(), {
   compact: false,
+  searching: false,
 })
 
 const emit = defineEmits<{
@@ -34,6 +38,24 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/**
+ * The search of the list. While it has text, the owner passes only the conversations that match it, and the list
+ * shows them all.
+ */
+const query = defineModel<string>('query', { default: '' })
+const searchActive = computed(() => query.value.trim() !== '')
+// The field edits a draft. The search gets it when the typing pauses, so a long history is not scanned on each key.
+const draftQuery = ref(query.value)
+watchDebounced(draftQuery, (value) => {
+  query.value = value
+}, { debounce: 150 })
+// The owner can clear the search, for example when the list closes.
+watch(query, (value) => {
+  if (value !== draftQuery.value)
+    draftQuery.value = value
+})
+
 // The expanded row belongs to this open list, never to persisted session state.
 const expandedSessionId = shallowRef<string>()
 const pendingDeleteSessionId = shallowRef<string>()
@@ -68,6 +90,15 @@ const primaryAction = computed(() => {
     icon: 'i-mingcute:delete-2-line',
     label: t('stage.chat.sessions.delete-selected', selectedRows.value.length),
   }
+})
+
+/** The empty state of the list. A search that matches nothing names its query, so the user can adjust it. */
+const emptyState = computed(() => {
+  if (searchActive.value && props.searching)
+    return { icon: 'i-solar:magnifer-linear', text: t('stage.chat.sessions.searching') }
+  if (searchActive.value)
+    return { icon: 'i-solar:magnifer-linear', text: t('stage.chat.sessions.search-empty', { query: query.value.trim() }) }
+  return { icon: 'i-solar:dialog-2-outline', text: t('stage.chat.sessions.empty') }
 })
 
 watch(selectedIds, () => {
@@ -141,7 +172,14 @@ function commitRename(row: SessionRow) {
   cancelRename()
 }
 
-function handleEscape() {
+function handleEscape(event: KeyboardEvent) {
+  // The search field has the first Escape, which clears its text and keeps the list open.
+  if (draftQuery.value && event.target instanceof HTMLInputElement && event.target.type === 'search') {
+    draftQuery.value = ''
+    query.value = ''
+    event.stopPropagation()
+    return
+  }
   selecting.value = false
   pendingDeleteSessionId.value = undefined
   cancelRename()
@@ -159,7 +197,18 @@ function deleteDesktopSession(sessionId: string) {
 </script>
 
 <template>
-  <div :class="['min-h-0 flex flex-col', props.compact ? 'gap-0' : 'gap-4']">
+  <div :class="['min-h-0 flex flex-col', props.compact ? 'gap-0' : 'gap-4']" @keydown.esc="handleEscape">
+    <input
+      v-model="draftQuery"
+      type="search"
+      :placeholder="t('stage.chat.sessions.search')"
+      :aria-label="t('stage.chat.sessions.search')"
+      :class="[
+        'w-full shrink-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none',
+        'focus:border-primary-500 dark:border-neutral-700 dark:bg-neutral-800',
+        props.compact ? 'mb-1' : 'mb-2',
+      ]"
+    >
     <div :class="['flex shrink-0 items-center']">
       <BasicButton
         v-if="props.compact"
@@ -254,8 +303,8 @@ function deleteDesktopSession(sessionId: string) {
       :viewport-class="props.compact ? ['p-0.5'] : ['p-1']"
     >
       <div v-if="rows.length === 0" :class="[props.compact ? 'min-h-24' : 'min-h-40', 'flex flex-col items-center justify-center gap-3 text-sm text-neutral-500 dark:text-neutral-400']">
-        <span aria-hidden="true" :class="['i-solar:dialog-2-outline size-8 text-neutral-400']" />
-        {{ t('stage.chat.sessions.empty') }}
+        <span aria-hidden="true" :class="[emptyState.icon, 'size-8 text-neutral-400']" />
+        {{ emptyState.text }}
       </div>
       <TransitionGroup v-else name="session-row" tag="ul" :class="['m-0 list-none p-0', props.compact ? 'space-y-0.5' : 'space-y-2']">
         <li
