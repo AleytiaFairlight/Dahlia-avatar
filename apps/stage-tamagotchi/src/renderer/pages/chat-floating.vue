@@ -104,6 +104,8 @@ const shell = useChatShell({
   column: () => column.value,
   content: () => panel.value,
   columnOnRight: () => characterOnLeft.value,
+  history: () => interactiveArea.value?.historyLayer?.querySelector<HTMLElement>('.chat-history-list') ?? null,
+  composer: () => interactiveArea.value?.composerLayer ?? null,
 })
 // The message feed has no panel behind it, so a dock across the top would hang in the air. An attached feed stands
 // its dock up along the side of the character instead. A free chat has no character beside it.
@@ -142,7 +144,7 @@ const { fadeOnHoverEnabled } = storeToRefs(useControlsIslandStore())
 const passiveFeed = computed(() => danmaku.value && fadeOnHoverEnabled.value && composerFolded.value)
 // The cursor comes from the main process, because a click-through window
 // gets no mouse events.
-const { isOutside: cursorOutsideHistory } = useElectronMouseInElement(computed(() => interactiveArea.value?.historyLayer))
+const { isOutside: cursorOutsideHistory } = useElectronMouseInElement(useTemplateRef<HTMLElement>('feed-area'))
 // The folded danmaku feed hides read messages. They come back while the
 // cursor is over the feed, like notifications, and while the composer is
 // unfolded, so the history stays in reach. A passive feed fades out under
@@ -193,6 +195,10 @@ function savePreference(changes: Partial<ChatWindowPreferences>) {
 const ISLAND_SPRING = createSpring({ bounce: 0.45, duration: 520 })
 
 const verticalDock = computed(() => danmaku.value && dockLayout.value.vertical)
+/** The room across the top that the islands or a dock take, in pixels. The messages pass under them. */
+const ISLAND_ROOM = 52
+/** Where the cursor starts to be over the message feed, in pixels from the top. A dock across the top is above it. */
+const feedTop = computed(() => verticalDock.value ? 12 : 48)
 /** Whether the character is on the left of the dock. It follows the dock, which waits for the end of a drag. */
 const dockMirrored = computed(() => dockLayout.value.onLeft)
 
@@ -709,6 +715,8 @@ function moveByKeyboard(delta: WindowDelta) {
                 <ChatWindowStyleMenu variant="dock" />
               </div>
             </Dock>
+            <!-- The part of the window where the cursor is over the message feed. -->
+            <div ref="feed-area" :class="['pointer-events-none absolute inset-x-0 bottom-0']" :style="{ top: `${feedTop}px` }" />
           </div>
           <!--
             The settings of the message feed are an island of their own while the feed is on. It buds off the dock on
@@ -743,6 +751,8 @@ function moveByKeyboard(delta: WindowDelta) {
             :right-resize-band="state.resizeEdges.includes('e') ? RESIZE_BAND : undefined"
             :passive="passiveFeed"
             :expired-before="expiredBefore"
+            :head-inset="ISLAND_ROOM"
+            :settled-width="shell.settledWidth.value"
           />
         </div>
         <!-- Stands in for the buttons of the chat while they turn. The pill has the surface of a blurry `Dock`. -->
@@ -874,33 +884,52 @@ function moveByKeyboard(delta: WindowDelta) {
 }
 
 /*
- * The bubbles and the composer change between glass and solid fills while the panel leaves or comes back. The foldable
- * composer has a transition of its own.
+ * The bubbles change between glass and solid fills while the panel leaves or comes back. Only the bubbles have the
+ * transition: an inherited property on every element of a long history starts hundreds of animations.
  */
-.chat-shell-moving :deep([data-testid='chat-viewport-layout'] *:not(.chat-composer-foldable)) {
-  transition-duration: 300ms;
-  transition-property: background-color, border-color, color, box-shadow, opacity, visibility, padding;
+.chat-shell-moving :deep(.chat-message-item-container) {
+  transition: 300ms ease;
+  transition-property: background-color, box-shadow;
 }
 
 /*
- * The composer of the feed reaches the bottom edge and has a tab on top, so it takes more room. The room grows with the
- * fold. At once, it would push the messages up before they follow the composer down. The tab comes out from behind the
- * composer, which is over the top of its layer until then.
+ * The composer and its text change their sizes between the panel and the feed, and the space below the composer moves
+ * from its layer into the composer. The messages rest on the composer, so all of it has the time and the curve of the
+ * turn.
  */
-.chat-shell-moving :deep(.chat-composer-tab) {
-  animation: chat-composer-tab-in 250ms ease;
+.chat-shell-moving :deep(.chat-composer),
+.chat-shell-moving :deep(.chat-composer textarea),
+.chat-shell-moving :deep([data-testid='chat-composer-layer']) {
+  transition: 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.chat-shell-moving :deep(.chat-composer) {
+  interpolate-size: allow-keywords;
+  transition-property: height, padding, margin, border-width, background-color, border-color, opacity, visibility;
+}
+
+.chat-shell-moving :deep(.chat-composer textarea) {
+  transition-property: min-height, padding, color, background-color;
 }
 
 .chat-shell-moving :deep([data-testid='chat-composer-layer']) {
-  overflow: visible;
+  transition-property: margin-bottom;
 }
 
-@keyframes chat-composer-tab-in {
-  from {
-    height: 0;
-    margin-bottom: -1rem;
-    opacity: 0;
-  }
+/*
+ * The tab of the composer takes room over it. At once, that would push the messages. It leaves by itself, also when the
+ * turn ends a frame before it.
+ */
+:deep(.chat-composer-tab-enter-active),
+:deep(.chat-composer-tab-leave-active) {
+  transition: 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition-property: height, opacity;
+}
+
+:deep(.chat-composer-tab-enter-from),
+:deep(.chat-composer-tab-leave-to) {
+  height: 0;
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
