@@ -57,7 +57,7 @@ meta:
   subtitleKey: settings.title
   descriptionKey: settings.pages.models.description
   icon: i-solar:people-nearby-bold-duotone
-  settingsEntry: false
+  settingsEntry: true
   order: 4
   stageTransition:
     name: slide
