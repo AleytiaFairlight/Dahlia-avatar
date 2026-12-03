@@ -123,13 +123,12 @@ The service approval rules apply separately.
 - `computer_act`
 - `computer_verify`
 
-On Wayland, observation returns grounding text and a fresh display screenshot when capture succeeds. It does not enumerate native windows.
+On Wayland, observation returns grounding text and a display screenshot when capture succeeds. It does not enumerate native windows.
 Wayland has no native accessibility tree, so observation omits its staleness warning.
 `includeChrome` adds page information when CDP is available. Observation does not launch Chrome.
 Pass an empty `arguments` object to use the default observation options.
 If capture fails, observation returns text without an image and keeps the last successful screenshot in the cache.
-On both backends, `screenshot_ready` checks the cached screenshot without taking a new one.
-On Wayland, this is the only supported check. It returns metadata from the last successful observation without the image.
+On Wayland, `screenshot_ready` is the only supported verification check. It requests a screenshot and returns PNG metadata. AUV can reuse a frame.
 
 ### Desktop observation and control
 
@@ -268,12 +267,59 @@ A direct MCP client does not receive that approval window.
 This service reads `COMPUTER_USE_APPROVAL_MODE`:
 
 The desktop policy boundary is intentionally narrow and explicit:
+- `actions` is the default. Mutating actions and terminal commands require approval.
+- `all` requires approval for a broader set of operations.
+- `never` is an explicit operator setting. It turns action approval off, including arbitrary shell commands. It does not sandbox Terminal, PTY, or CDP.
+
+In `actions` and `all`, a caller cannot approve its own pending action or claim an approved workflow continuation.
+Workflow `autoApprove` cannot weaken the server mode.
+Unrestricted CDP evaluation, navigation, and delegated browser execution stay closed while the server requires approval.
+`desktop_approve_pending_action` returns denied in those modes.
+These restrictions are not the Desktop Host approval window.
+
+## Execution records
+
+Each action keeps four records separate.
+`modelDecision` is the tool and arguments the model selected.
+`authorization` is the policy or Host decision.
+`execution` records whether the operation was dispatched and delivered.
+`businessVerification` records whether the application state matches the user goal.
+`contextCompaction` belongs to Core Agent, not to this package.
+
+A delivered input is not business completion.
+A command exit code of 0 is not business completion.
+`execution.status` of `delivered` does not set `businessVerification.status` to `verified`.
+If the response is lost after dispatch, `execution.status` is `unknown` and `doNotReplay` is true.
+Another dispatch waits for a fresh observation.
+
+`computer_verify` checks the foreground application, the window title, or PNG markers in a new capture.
+These checks leave `businessVerification.status` at `unknown`.
+`record_found` identifies an execution ID in the current session trace.
+An unavailable foreground observation returns an error.
+
+`screenshot_ready` reports metadata about the PNG header, final chunk, and dimensions. Image decoding stays unverified.
+On `linux-x11`, this check leaves runner taint in place.
+Use `computer_observe` to receive current screen pixels and refresh the screenshot for action preflight.
+
+## Execution lifecycle
+
+Shell execution is not a sandbox.
+Approval freezes argv and the spawn directory.
+It does not freeze referenced scripts or their dependencies.
+A Terminal command is not a persistent interactive shell.
+The Terminal runner and the desktop executor are independent.
+Command exit and output drain are separate lifecycle events.
+Cancellation does not undo side effects.
+Cancellation also does not prove that dispatch never happened.
+On Windows, termination covers the direct shell process.
+Cleanup of descendant processes is not proven.
+PTY authorization is separate from ordinary command authorization.
 
 - global screen coordinates are allowed for UI actions
 - `allowApps` is not used as a hard gate for click/type/scroll
 - `denyApps` still blocks sensitive foreground apps
 - `COMPUTER_USE_OPENABLE_APPS` only gates `desktop_open_app` and `desktop_focus_app`
-- AIRI itself is in the default deny list to avoid self-operation
+- Dahlia itself is in the default deny list to avoid self-operation
 - terminal commands require approval in `actions` and `all` modes
 - app open/focus requires approval in `actions` and `all` modes
 - click/type/press/scroll still use per-action approval
