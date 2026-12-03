@@ -95,6 +95,7 @@
     "vite-plugin-inspect": "catalog:",
     "vitest": "catalog:vitest",
     "vitest-browser-vue": "catalog:",
+    "vue": "catalog:",
     "yaml": "catalog:"
   },
   "workspaces": [
