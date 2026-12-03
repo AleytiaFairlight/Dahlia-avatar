@@ -172,6 +172,60 @@ analytics:
     description: Turn this off to stop sending usage analytics and error reports.
   disabled:
     title: Analytics disabled for this development build
+model-select:
+  panel-callout:
+    support-status-header: We support 3D VRM models
+    support-status: >
+      Click {select-button} to select or import models.
+      Currently only {vrm} (VRM models) is supported.
+  select-model:
+    title: Model Selector
+    button: Select model
+    select: Pick
+    import: Import
+    remove: Remove
+    sync:
+      upload: Upload to cloud
+      delete-cloud: Delete from cloud
+      upload-progress: 'Uploading {percent}%'
+      status:
+        local-only: This device only
+        queued: Waiting to upload
+        uploading: Uploading
+        synced: Synced to cloud
+        cloud-only: In cloud, not downloaded
+        downloading: Downloading
+        failed: Sync failed
+    confirm: Confirm
+    tabs:
+      library: Library
+      explore: Explore
+    search-placeholder: Search models...
+    download-url-placeholder: Paste a direct .vrm file URL...
+    download: Download
+    downloading: Downloading...
+    download-failed: Download failed.
+    download-failed-detail: 'Download failed: {error}'
+    sort:
+      name: Name (A-Z)
+      date: Last Added
+    add-local: Add Local
+    import-vrm: VRM (.vrm)
+    import-aria: Import VRM model from file
+    options-aria: Options for Display Models
+    loading: Loading display models...
+    no-results: 'No models match "{query}".'
+    empty: No models yet. Import a VRM file or paste a .vrm download URL above.
+    pick-model: Pick Model
+    rename:
+      title: Rename Model
+      placeholder: Model Name
+      confirm: Rename
+      cancel: Cancel
+  explore:
+    suggest-title: Know more resources?
+    suggest-description: Help the community by suggesting more marketplaces for VRM models!
+    suggest-action: Suggest a Site
 microphone: Microphone
 models: Model
 pages:
@@ -241,6 +295,40 @@ pages:
       all_deleted: All local data deleted.
       desktop_window_centered: Desktop window moved to screen center.
       desktop_reset: Desktop data reset.
+  models:
+    description: VRM
+    title: Models
+    sections:
+      section:
+        vrm:
+          title: VRM
+          description: Configure 3D VRM models and settings
+        scene: Scene
+    explore:
+      title: Discover Avatars
+      description: Explore community archives, external repositories, and free model libraries for VRM models.
+      download_add: Download & Add
+      downloading: Adding…
+      imported: added to your library.
+      import_failed: Could not import this model. Open its page to download it manually, then upload the .vrm file on the Models page.
+    tip:
+      title: Looking for more avatars?
+      description: Tired of the models you have? Looking to download some free cool new ones? Check out our curated catalog of avatars and marketplaces.
+      action: Discover Avatars
+    library:
+      title: Model Library
+      upload: Upload VRM
+      empty: No models yet. Upload a VRM file or discover free avatars.
+      use_model: Use this model
+      remove_model: Remove this model
+      active_badge: Active
+      imported: Model added to your library.
+      import_failed: Could not add this model.
+      invalid_type: Please choose a .vrm file.
+      removed: Model removed.
+      delete_confirm: Remove this model from this device?
+    preview:
+      title: Preview
   modules:
     availability:
       none: None
@@ -1568,6 +1656,48 @@ theme:
   dark: Dark
 title: Settings
 voices: Voice
+vrm:
+  fps:
+    title: Frame rate limit
+    description: Limit VRM rendering in the stage and model preview. Lower limits reduce GPU use without changing animation speed.
+    options:
+      unlimited: Unlimited
+  change-model:
+    from-file: Load from File
+    from-file-select: Select
+    from-url: Load from URL
+    from-url-confirm: Load
+    from-url-placeholder: Enter VRM model URL
+    title: Change Model
+  title: VRM Settings
+  scale-and-position:
+    model-info-title: Model Size Information
+    model-info-x: Width (X)
+    model-info-y: Height (Y)
+    model-info-z: Depth (Z)
+    tips: |
+      Edit the initial position the VRM model.
+      Coordinate axes are visualised.
+    scale: Scale
+    x: X Offset
+    'y': Y Offset
+    z: Z Offset
+    fov: FOV (degree)
+    rotation-y: Rotation (Y-axis)
+    camera-distance: Camera distance
+    eye-tracking-mode:
+      title: Looking at
+      options:
+        option:
+          camera: Camera
+          mouse: Mouse
+          disabled: Disabled
+  theme-color-from-model:
+    button-extract:
+      title: Extract
+  skybox:
+    skybox-intensity: SkyBox Intensity
+    skybox-specular-mix: Specular Mix
 websocket-secure-enabled:
   title: Serve as Secure WebSocket (WSS)
   description: >-

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FullscreenGlideCurve, FullscreenMode } from '../../shared/eventa'
+import type { ModelSettingsRuntimeSnapshot } from '../../shared/model-settings-runtime'
 
 import { errorMessageFrom } from '@moeru/std'
 import { electron } from '@proj-airi/electron-eventa'
@@ -9,7 +10,7 @@ import {
   useElectronMouseInWindow,
   useElectronRelativeMouse,
 } from '@proj-airi/electron-vueuse'
-import { useThreeSceneIsTransparentAtPoint } from '@proj-airi/stage-ui-three'
+import { useModelStore, useThreeSceneIsTransparentAtPoint } from '@proj-airi/stage-ui-three'
 import { WidgetStage } from '@proj-airi/stage-ui/components/scenes'
 import { useCanvasPixelIsTransparentAtPoint } from '@proj-airi/stage-ui/composables/canvas-alpha'
 import { useVoiceListening } from '@proj-airi/stage-ui/composables/voice-input-mode'
@@ -32,7 +33,9 @@ import ResourceStatusIsland from '../components/stage-islands/resource-status-is
 import WindowResizeBorder from '../components/window-resize-border.vue'
 
 import { defaultFullscreenSurface, electronAppIsWayland, electronCustomizerToggleVisibility, electronFullscreenExit, electronFullscreenSetMode, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenInlay, electronOpenOnboarding } from '../../shared/eventa'
+import { createEmptyModelSettingsRuntimeSnapshot } from '../../shared/model-settings-runtime'
 import { fullscreenHostPages, fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
+import { useModelSettingsRuntimeOwner } from '../composables/model-settings-runtime-owner'
 import { useFullscreenHost } from '../composables/use-fullscreen-host'
 import { provideFullscreenLayout } from '../composables/use-fullscreen-layout'
 import { usePushToTalkShortcut } from '../composables/use-push-to-talk-shortcut'
@@ -109,7 +112,7 @@ const isTransparentByThreeExact = useThreeSceneIsTransparentAtPoint(
 )
 
 const settingsStore = useSettings()
-const { alwaysOnTop, stageModelRenderer } = storeToRefs(settingsStore)
+const { alwaysOnTop, stageModelRenderer, stageModelSelectedUrl } = storeToRefs(settingsStore)
 function handleStageRenderError(error: Error) {
   stageError.value = error
 }
@@ -120,6 +123,11 @@ function handleStageReset() {
 }
 const { stagePaused } = storeToRefs(useStageWindowLifecycleStore())
 const { fadeOnHoverEnabled } = storeToRefs(useControlsIslandStore())
+// Dahlia renders VRM only. The stage window owns the model-settings channel so the
+// Models settings page can lock its controls while the scene loads or mutates.
+const modelStore = useModelStore()
+const { sceneMutationLocked, scenePhase } = storeToRefs(modelStore)
+const modelSettingsRuntimeOwnerInstanceId = `tamagotchi-main-stage:${Math.random().toString(36).slice(2, 10)}`
 const shouldUseThreeTransparencyHitTest = computed(() => shouldSampleStageTransparency({
   componentState: componentStateStage.value,
   stageModelRenderer: stageModelRenderer.value,
@@ -204,6 +212,22 @@ function openMenuFromCharacter(event: MouseEvent) {
   controlsIslandRef.value?.openMenu()
 }
 
+const modelSettingsRuntimeSnapshot = computed<ModelSettingsRuntimeSnapshot>(() => {
+  const hasModel = !!stageModelSelectedUrl.value
+
+  return createEmptyModelSettingsRuntimeSnapshot({
+    ownerInstanceId: modelSettingsRuntimeOwnerInstanceId,
+    renderer: 'vrm',
+    phase: hasModel ? scenePhase.value : 'no-model',
+    controlsLocked: hasModel
+      ? (!stageMounted.value || sceneMutationLocked.value)
+      : false,
+    previewAvailable: hasModel,
+    canCapturePreview: false,
+    updatedAt: Date.now(),
+  })
+})
+
 const fullscreen = useFullscreenStore()
 const { phase: fullscreenPhase, active: fullscreenActive } = storeToRefs(fullscreen)
 const router = useRouter()
@@ -232,6 +256,12 @@ watch(fullscreenMode, async (mode) => {
     console.error('[Main window fullscreen] Failed to report the mode:', errorMessageFrom(error))
   }
 }, { immediate: true })
+
+useModelSettingsRuntimeOwner({
+  ownerInstanceId: modelSettingsRuntimeOwnerInstanceId,
+  renderer: () => stageModelRenderer.value,
+  runtimeSnapshot: modelSettingsRuntimeSnapshot,
+})
 
 /**
  * The stage in fullscreen mode. It keeps one size in window pixels, so the canvas resizes only when the mode starts
