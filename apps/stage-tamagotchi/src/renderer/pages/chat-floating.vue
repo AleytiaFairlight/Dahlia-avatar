@@ -35,6 +35,7 @@ import {
 } from '../../shared/eventa'
 import { useChatDraftHandover } from '../composables/use-chat-draft-handover'
 import { dismissOverlays, useChatFloatingClickThrough } from '../composables/use-chat-floating-click-through'
+import { useSwipeBack } from '../composables/use-swipe-back'
 import { useControlsIslandStore } from '../stores/controls-island'
 
 const panel = useTemplateRef<HTMLElement>('panel')
@@ -182,6 +183,15 @@ const dockTooltipSide = computed<TooltipContentProps['side']>(() => {
 const conversationsLabel = computed(() => {
   const label = t('tamagotchi.stage.chat-window.conversations')
   return verticalDock.value ? `${activeSessionTitle.value} · ${label}` : label
+})
+
+// A swipe to the right goes back from the conversation to the list. The message feed is transparent, so it has no swipe.
+useSwipeBack({
+  level: panel,
+  enabled: () => !danmaku.value && !sessionsDrawerOpen.value,
+  onBack: () => {
+    sessionsDrawerOpen.value = true
+  },
 })
 
 const dockInstance = useTemplateRef<InstanceType<typeof Dock>>('dock')
