@@ -3,7 +3,7 @@ import type { ChatSessionMeta, ChatSessionSummary } from '../../../../types/chat
 import type { SessionRow } from './sessions-list.vue'
 
 import { useNow } from '@vueuse/core'
-import { compareDesc, intlFormatDistance, max } from 'date-fns'
+import { compareDesc, max } from 'date-fns'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -19,6 +19,7 @@ import { summarizeSessionMessages } from '../../../../stores/chat/session-summar
 import { useDahliaChatIdentity } from '../../../../stores/dahlia-chat-sync'
 import { useAiriCardStore } from '../../../../stores/modules/airi-card'
 import { useConsciousnessStore } from '../../../../stores/modules/consciousness'
+import { formatSessionFullTime, formatSessionRowTime } from './session-time'
 
 const props = withDefaults(defineProps<{
   desktopMode?: 'dialog' | 'popover' | 'inline'
@@ -107,7 +108,9 @@ const rows = computed<SessionRow[]>(() => {
       meta,
       preview: previewFor(meta, summary),
       isActive: meta.sessionId === activeSessionId.value,
-      activityAtLabel: intlFormatDistance(activityAt, referenceTime, { locale: locale.value }),
+      activityAt,
+      activityAtLabel: formatSessionRowTime(activityAt, referenceTime, locale.value),
+      activityAtTitle: formatSessionFullTime(activityAt, locale.value),
     }))
 })
 

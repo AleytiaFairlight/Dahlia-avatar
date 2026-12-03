@@ -54,8 +54,8 @@ function sessionMeta(sessionId: string, updatedAt: number): ChatSessionMeta {
 }
 
 function createHarness(rows = [
-  { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now' },
-  { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAtLabel: 'yesterday' },
+  { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM' },
+  { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM' },
 ], isDesktop = false) {
   return defineComponent({
     name: 'SessionsDialogHarness',
@@ -96,7 +96,7 @@ function createHarness(rows = [
 describe('sessions dialog actions', () => {
   it('renders the list in place beside the chat in the inline mode', async () => {
     const rows = [
-      { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now', characterName: 'Airi' },
+      { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM' },
     ]
     const screen = await render(defineComponent({
       components: { SessionsDialog },
@@ -160,8 +160,8 @@ describe('sessions dialog actions', () => {
           deleted: ref('none'),
           open: ref(false),
           rows: [
-            { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now' },
-            { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAtLabel: 'yesterday' },
+            { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM' },
+            { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM' },
           ],
         }
       },
@@ -680,7 +680,10 @@ describe('sessions dialog actions', () => {
       meta: sessionMeta(`session-${index}`, 30 - index),
       preview: `Chat ${index}`,
       isActive: index === 0,
+      activityAt: 2,
       activityAtLabel: 'now',
+      activityAtTitle: 'Nov 24, 2026, 6:00 PM',
+      characterName: 'Airi',
     }))
 
     await render(createHarness(rows), {

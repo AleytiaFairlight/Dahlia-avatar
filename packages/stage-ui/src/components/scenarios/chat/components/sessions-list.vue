@@ -10,7 +10,9 @@ export interface SessionRow {
   meta: ChatSessionMeta
   preview: string
   isActive: boolean
+  activityAt: number
   activityAtLabel: string
+  activityAtTitle: string
 }
 </script>
 
@@ -290,7 +292,7 @@ function deleteDesktopSession(sessionId: string) {
             <span :class="['min-w-0 flex-1']">
               <span :class="['block truncate text-sm font-medium']">{{ row.preview }}</span>
               <span :class="['flex items-center gap-2 text-xs font-normal text-neutral-500 dark:text-neutral-400', props.compact ? 'mt-0.5' : 'mt-1']">
-                <span>{{ row.activityAtLabel }}</span>
+                <span :title="row.activityAtTitle">{{ row.activityAtLabel }}</span>
                 <span v-if="row.isActive" :class="['text-primary-600 dark:text-primary-300']">{{ t('stage.chat.sessions.current') }}</span>
                 <span v-if="row.meta.cloudChatId" role="img" :aria-label="t('stage.chat.sessions.cloud-badge')" :title="t('stage.chat.sessions.cloud-badge')" :class="['i-solar:cloud-check-outline size-4 shrink-0']" />
               </span>
@@ -357,7 +359,7 @@ function deleteDesktopSession(sessionId: string) {
               <span :class="['min-w-0 flex-1']">
                 <span :class="['block truncate text-sm font-medium']">{{ row.preview }}</span>
                 <span :class="['mt-0.5 flex items-center gap-2 text-xs font-normal text-neutral-500 dark:text-neutral-400']">
-                  <span>{{ row.activityAtLabel }}</span>
+                  <span :title="row.activityAtTitle">{{ row.activityAtLabel }}</span>
                   <span
                     v-if="row.meta.cloudChatId"
                     role="img"
@@ -500,7 +502,7 @@ function deleteDesktopSession(sessionId: string) {
                   <span :class="['min-w-0 flex-1']">
                     <span :class="['block truncate text-sm font-medium']">{{ row.preview }}</span>
                     <span :class="['flex items-center gap-2 text-xs font-normal text-neutral-500 dark:text-neutral-400', props.compact ? 'mt-0.5' : 'mt-1']">
-                      <span>{{ row.activityAtLabel }}</span>
+                      <span :title="row.activityAtTitle">{{ row.activityAtLabel }}</span>
                       <span v-if="row.isActive && !props.compact" :class="['text-primary-600 dark:text-primary-300']">{{ t('stage.chat.sessions.current') }}</span>
                       <span v-if="row.meta.cloudChatId" role="img" :aria-label="t('stage.chat.sessions.cloud-badge')" :title="t('stage.chat.sessions.cloud-badge')" :class="['i-solar:cloud-check-outline size-4 shrink-0']" />
                     </span>
