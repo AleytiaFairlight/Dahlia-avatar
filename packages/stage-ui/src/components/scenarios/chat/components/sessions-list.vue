@@ -3,8 +3,10 @@ import type { ChatSessionMeta } from '../../../../types/chat-session'
 
 import { BasicButton, Button, GhostButton, Input, ScrollableArea, SwipeActionButton, SwipeActionsContent, SwipeActionsItem, SwipeActionsList, SwipeActionsRoot } from '@proj-airi/ui'
 import { watchDebounced } from '@vueuse/core'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useDragSelection } from '../composables/use-drag-selection'
 
 /** A conversation preview prepared by the session owner for either dialog surface. */
 export interface SessionRow {
@@ -115,7 +117,23 @@ watch(selecting, (value) => {
   cancelRename()
 })
 
+const scrollArea = useTemplateRef<{ viewport: HTMLElement | undefined }>('scrollArea')
+
+// While selecting, a mouse drag over the rows selects or clears them, and Shift and a click selects a range.
+// The scroll viewport doubles as the rows container: it holds every row.
+const dragSelection = useDragSelection({
+  container: () => scrollArea.value?.viewport,
+  viewport: () => scrollArea.value?.viewport,
+  enabled: selecting,
+  ids: () => props.rows.map(row => row.meta.sessionId),
+  selected: selectedIds,
+})
+
 function toggleSelected(sessionId: string) {
+  // A drag or a Shift click already changed the selection. The browser still sends the click of that press.
+  if (dragSelection.consumeClick())
+    return
+  dragSelection.noteClick(sessionId)
   const next = new Set(selectedIds.value)
   if (!next.delete(sessionId))
     next.add(sessionId)
@@ -299,8 +317,9 @@ function deleteDesktopSession(sessionId: string) {
     </div>
     <div v-if="props.compact" :class="['my-1 h-px shrink-0 bg-neutral-200/70 dark:bg-neutral-700/70']" />
     <ScrollableArea
+      ref="scrollArea"
       :class="['min-h-0', props.compact ? 'max-h-[min(24rem,60dvh)]' : 'max-h-[calc(80dvh-12rem)]']"
-      :viewport-class="props.compact ? ['p-0.5'] : ['p-1']"
+      :viewport-class="[props.compact ? 'p-0.5' : 'p-1', selecting ? 'select-none' : '']"
     >
       <div v-if="rows.length === 0" :class="[props.compact ? 'min-h-24' : 'min-h-40', 'flex flex-col items-center justify-center gap-3 text-sm text-neutral-500 dark:text-neutral-400']">
         <span aria-hidden="true" :class="[emptyState.icon, 'size-8 text-neutral-400']" />
@@ -310,6 +329,7 @@ function deleteDesktopSession(sessionId: string) {
         <li
           v-for="row in rows"
           :key="row.meta.sessionId"
+          :data-session-key="row.meta.sessionId"
           :class="['overflow-hidden', props.compact ? 'rounded-lg' : 'rounded-2xl']"
           @mouseleave="props.compact && (pendingDeleteSessionId = undefined)"
           @keydown.esc.stop="handleEscape"
