@@ -25,6 +25,7 @@ import { computed, nextTick, onMounted, onScopeDispose, onUnmounted, ref, shallo
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
+import ChatMagnetFrame from '../components/chat-magnet-frame.vue'
 import FullscreenBackdrop from '../components/fullscreen/fullscreen-backdrop.vue'
 import FullscreenOverlay from '../components/fullscreen/fullscreen-overlay.vue'
 import ControlsIslandRoot from '../components/stage-islands/controls-island/controls-island-root.vue'
@@ -36,6 +37,7 @@ import { defaultFullscreenSurface, electronAppIsWayland, electronCustomizerToggl
 import { createEmptyModelSettingsRuntimeSnapshot } from '../../shared/model-settings-runtime'
 import { fullscreenHostPages, fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
 import { useModelSettingsRuntimeOwner } from '../composables/model-settings-runtime-owner'
+import { useChatMagnet } from '../composables/use-chat-magnet'
 import { useFullscreenHost } from '../composables/use-fullscreen-host'
 import { provideFullscreenLayout } from '../composables/use-fullscreen-layout'
 import { usePushToTalkShortcut } from '../composables/use-push-to-talk-shortcut'
@@ -189,6 +191,7 @@ const isTransparentForMouseEvents = computed(() => {
 
 const { isNearAnyBorder: isAroundWindowBorder } = useElectronMouseAroundWindowBorder({ threshold: 10 })
 const isAroundWindowBorderFor250Ms = refDebounced(isAroundWindowBorder, 250)
+const chatMagnet = useChatMagnet()
 
 // The controls Island hides while the cursor is away from the window. The edge
 // band counts as the window, because a resize holds the cursor there. On
@@ -668,6 +671,11 @@ const cursorPosition = computed(() => ({
           @error="handleStageRenderError"
           @reset="handleStageReset"
         />
+        <!--
+          The line of the chat magnet runs over the character and under the Controls Island. It has no opaque marker: the
+          marker covers the whole box of an element, and this box is the whole window.
+        -->
+        <ChatMagnetFrame v-if="!fullscreenActive" :magnet="chatMagnet" />
         <div v-show="!fullscreenActive">
           <ControlsIslandRoot :frozen="controlsIslandInteractionActive">
             <ControlsIsland
@@ -737,7 +745,7 @@ const cursorPosition = computed(() => ({
     </div>
   </Transition>
   <WindowResizeBorder
-    :shown="(isAroundWindowBorder || isAroundWindowBorderFor250Ms) && !isLoading && !fullscreenActive"
+    :shown="(isAroundWindowBorder || isAroundWindowBorderFor250Ms) && !isLoading && !fullscreenActive && !chatMagnet.busy.value"
     :class="['rounded-2xl']"
   />
   <!--
