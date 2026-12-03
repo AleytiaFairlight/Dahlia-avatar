@@ -122,7 +122,7 @@ const router = useRouter()
           />
         </div>
         <!-- A fixed width keeps the chat panel narrow on wide screens. A percentage minimum overrode the maximum there. -->
-        <InteractiveArea v-if="!isMobile" :class="['absolute right-4 h-[85dvh] w-[min(440px,45%)] flex flex-col']" />
+        <InteractiveArea v-if="!isMobile" :class="['absolute bottom-4 right-4 top-0 w-[min(440px,45%)]']" />
       </div>
     </div>
     <Teleport to="body">

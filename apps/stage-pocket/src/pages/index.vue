@@ -110,13 +110,10 @@ const router = useRouter()
           />
         </div>
         <!-- A fixed width keeps the chat panel narrow on wide screens. A percentage minimum overrode the maximum there. -->
-        <!-- The action buttons render below the chat and outside this box. The maximum height keeps them above the home indicator. -->
+        <!-- The panel and its action buttons reach the bottom of the stage, above the home indicator. -->
         <InteractiveArea
           v-if="!isMobile"
-          :class="[
-            'absolute right-4 h-[85dvh] max-h-[calc(100%-2.5rem)] w-[min(440px,45%)]',
-            'flex flex-col',
-          ]"
+          :class="['absolute right-4 top-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] w-[min(440px,45%)]']"
         />
       </div>
     </div>
