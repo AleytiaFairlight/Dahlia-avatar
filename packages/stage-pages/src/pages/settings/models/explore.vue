@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { ModelMarketplace, SpotlightModel } from '@proj-airi/stage-ui/constants/marketplaces'
 
+import { errorMessageFrom } from '@moeru/std'
 import { MODEL_MARKETPLACES, SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants/marketplaces'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
-import { errorMessageFrom } from '@moeru/std'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'

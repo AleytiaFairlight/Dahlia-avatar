@@ -82,9 +82,9 @@ const historyActions = useDahliaHistoryActions({
             :messages="historyMessages"
             :sending="isActiveSessionSending"
             :streaming-message="visibleStreamingMessage"
-            h-full
+
             variant="desktop"
-            dahlia-actions
+            dahlia-actions h-full
             @delete-message="handleDeleteMessage"
             @reply-message="selectReply"
             @retry-message="handleRetryMessage($event.index)"

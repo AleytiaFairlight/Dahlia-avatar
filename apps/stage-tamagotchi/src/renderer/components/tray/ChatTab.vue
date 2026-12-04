@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ChatHistoryReplyPayload, ChatImageAttachment } from '@proj-airi/stage-ui/components/scenarios/chat'
-import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
-import type { ChatToolReference } from '@proj-airi/stage-ui/types/chat'
+import type { ChatHistoryItem, ChatToolReference } from '@proj-airi/stage-ui/types/chat'
 
 import { useChatToolCallRerun } from '@proj-airi/stage-layouts/composables/useChatToolCallRerun'
 import { ChatHistory } from '@proj-airi/stage-ui/components'
