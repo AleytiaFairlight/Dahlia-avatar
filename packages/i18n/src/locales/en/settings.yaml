@@ -206,6 +206,8 @@ model-select:
     downloading: Downloading...
     download-failed: Download failed.
     download-failed-detail: 'Download failed: {error}'
+    download-invalid-url: 'Enter a valid http(s) URL to a .vrm file.'
+    download-not-vrm-url: 'The URL must point directly to a .vrm file.'
     sort:
       name: Name (A-Z)
       date: Last Added
