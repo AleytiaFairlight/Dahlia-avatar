@@ -20,6 +20,7 @@
     "./analytics/openpanel": "./src/analytics/openpanel.ts",
     "./beat-sync": "./src/beat-sync/index.ts",
     "./chat-request": "./src/chat-request.ts",
+    "./computer-use": "./src/computer-use.ts",
     "./global-shortcut": "./src/global-shortcut/index.ts",
     "./model-assets": "./src/model-assets/index.ts",
     "./plugin-host": "./src/plugin-host.ts",
