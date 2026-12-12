@@ -1,13 +1,13 @@
+import { decodeBase64, encodeBase64 } from '@moeru/std/base64'
+import { rgbaToThumbHash, thumbHashToDataURL } from 'thumbhash'
+import { shallowReactive } from 'vue'
+
 /** The ThumbHash preview of one synced image: its size and its encoded hash. */
 export interface ImageThumbnail {
   width: number
   height: number
   hash: string
 }
-
-import { decodeBase64, encodeBase64 } from '@moeru/std/base64'
-import { rgbaToThumbHash, thumbHashToDataURL } from 'thumbhash'
-import { shallowReactive } from 'vue'
 
 /** In-memory ThumbHash previews for synced cloud image messages during the current session. */
 export const cloudImageThumbnails = shallowReactive(new Map<string, (ImageThumbnail | undefined)[]>())

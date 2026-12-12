@@ -78,7 +78,6 @@ async function handleRetryMessage(index: number) {
   await chatOrchestrator.retry({ sessionId: activeSessionId.value, index })
 }
 
-
 // Dahlia: the history edits, branches and trims messages, and turns her pictures into the background.
 const historyActions = useDahliaHistoryActions({
   sessionId: () => activeSessionId.value,
@@ -126,7 +125,6 @@ function backOnEscape(event: KeyboardEvent) {
       listOpen.value = true
   })
 }
-
 </script>
 
 <template>
@@ -239,8 +237,7 @@ function backOnEscape(event: KeyboardEvent) {
             />
           </div>
           <ChatBackgroundTasks :tasks="backgroundTasks" @stop="task => chatOrchestrator.stopBackgroundTask(task.sessionId)" @dismiss="task => chatOrchestrator.dismissBackgroundTask(task.sessionId)" />
-          <div :class="['px-2 pb-1 empty:hidden']">
-          </div>
+          <div :class="['px-2 pb-1 empty:hidden']" />
           <ChatArea ref="chat-area" :composer="composer" :generating="isActiveSessionSending" />
         </div>
       </ChatContainer>
