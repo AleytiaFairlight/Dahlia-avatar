@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import type { AudioWindow } from '@proj-airi/pipelines-audio'
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createSileroVad, MainThreadSileroVad } from './silero-vad'
 

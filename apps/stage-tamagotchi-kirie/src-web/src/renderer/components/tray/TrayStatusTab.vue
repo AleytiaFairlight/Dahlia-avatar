@@ -3,12 +3,12 @@ import { useIntervalFn } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import TrayStatusMeter from './TrayStatusMeter.vue'
+
 // The tray owner re-exports `useHostTrayStatus` from the host-context index
 // when it wires the tabs up; until then the tab imports it by relative path
 // so no other agent's file changes.
 import { useHostTrayStatus } from '../../host-context/tray-status'
-
-import TrayStatusMeter from './TrayStatusMeter.vue'
 import { formatDisplaySize, formatIdleDuration, formatPlatformName, formatShare } from './tray-status-format'
 
 const { t } = useI18n()
@@ -94,7 +94,7 @@ async function handleRefresh() {
       </h2>
       <button
         type="button"
-        class="rounded-full px-3 py-1 text-sm shadow-sm transition-opacity hover:opacity-80 disabled:opacity-50"
+        class="rounded-full px-3 py-1 text-sm shadow-sm transition-opacity disabled:opacity-50 hover:opacity-80"
         :disabled="refreshing"
         @click="handleRefresh"
       >

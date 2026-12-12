@@ -6,9 +6,9 @@
 import { useLocalStorage } from '@vueuse/core'
 import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
 
-import { useHostTrayPopover } from '../../host-context/tray'
-
 import TrayHeader from './tray-header.vue'
+
+import { useHostTrayPopover } from '../../host-context/tray'
 
 defineOptions({ name: 'TrayCompanionShell' })
 

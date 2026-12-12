@@ -220,7 +220,7 @@ const companionSubtitle = computed(() => {
                 ]"
                 @click="toggle()"
               >
-                <span class="inline-flex w-6 h-6 flex-shrink-0 overflow-hidden rounded-full border border-primary-500/70 shadow-xs">
+                <span class="shadow-xs h-6 w-6 inline-flex flex-shrink-0 overflow-hidden border border-primary-500/70 rounded-full">
                   <Avatar :src="avatarSrc" :alt="activeCharacterName" class="h-full w-full" />
                 </span>
                 <span class="truncate text-xs text-primary-600 font-bold tracking-tight dark:text-primary-400">

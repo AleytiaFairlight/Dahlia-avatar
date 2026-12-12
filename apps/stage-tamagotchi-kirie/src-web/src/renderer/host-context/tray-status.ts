@@ -18,11 +18,11 @@ import type { AiriDesktopDisplaySnapshot } from '../../shared/eventa'
 import type { DahliaPcState } from '../../shared/eventa/dahlia'
 
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
+import { errorMessageFrom } from '@moeru/std'
 import { shallowRef } from 'vue'
 
 import { airiGetCurrentDisplaySnapshot } from '../../shared/eventa'
 import { dahliaHostInvoke } from '../dahlia-host'
-
 import { initializeHostContext } from './owner'
 
 type EmptyPayload = Record<string, never>
@@ -59,7 +59,7 @@ let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let reportedRefreshError = false
 
 function noteRefreshError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessageFrom(error) ?? 'Unknown error'
   lastError.value = message
   if (!reportedRefreshError) {
     console.error('[host-context] Failed to refresh tray status.', error)

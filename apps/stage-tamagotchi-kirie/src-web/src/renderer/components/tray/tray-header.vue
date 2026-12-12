@@ -12,6 +12,7 @@
 // - Existing locale keys only. Strings without a key ('Accent Palette',
 //   'Reset', the companion subtitle) are hardcoded until locale entries land.
 
+import { defineInvoke } from '@moeru/eventa'
 import { useStopSpeakingButton } from '@proj-airi/stage-layouts/composables/useStopSpeakingButton'
 import { ChatSessionsDrawer } from '@proj-airi/stage-ui/components'
 import { getSpeechBusContext, speechOutputGetPlaybackState } from '@proj-airi/stage-ui/services/speech/bus'
@@ -19,7 +20,6 @@ import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSettingsTheme } from '@proj-airi/stage-ui/stores/settings'
 import { Avatar } from '@proj-airi/ui'
-import { defineInvoke } from '@moeru/eventa'
 import { useDark, useLocalStorage, useToggle } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'

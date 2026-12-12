@@ -129,7 +129,7 @@ function preserveTriggerFocus(event: Event) {
       <DialogContent
         :aria-describedby="undefined"
         :class="[
-          'pointer-events-auto left-1/2 top-1/2 z-[9999] max-h-[80dvh] max-w-md w-[92dvw] flex flex-col rounded-3xl p-5',
+          'pointer-events-auto fixed left-1/2 top-1/2 z-[9999] max-h-[80dvh] max-w-md w-[92dvw] flex flex-col rounded-3xl p-5',
           '-translate-x-1/2 -translate-y-1/2 bg-neutral-50 text-neutral-900 shadow-xl outline-none dark:bg-neutral-900 dark:text-neutral-100',
           'data-[state=closed]:animate-contentHide data-[state=open]:animate-contentShow',
         ]"

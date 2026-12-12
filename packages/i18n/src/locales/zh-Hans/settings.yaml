@@ -345,6 +345,24 @@ pages:
       desktop_reset: 桌面数据重置。
   models:
     description: 切换角色的 VRM 模型
+    title: 角色模型
+    sections:
+      section:
+        vrm:
+          title: VRM
+          description: 配置 3D VRM 模型
+        scene: 场景
+    explore:
+      title: 探索虚拟形象
+      description: 探索社区档案、外部模型仓库以及适用于 VRM 的免费模型库。
+      download_add: 下载并添加
+      downloading: 添加中...
+      imported: 已添加到库中。
+      import_failed: 无法导入此模型。请打开其页面手动下载，然后在模型页面上传 .vrm 文件。
+    tip:
+      title: 寻找更多形象模型？
+      description: 厌倦了现有的模型？想要免费下载一些炫酷的新形象？快来查看我们精选的模型目录与模型市场吧。
+      action: 探索虚拟形象
     library:
       loading: 正在加载模型…
       title: 模型库
@@ -353,6 +371,16 @@ pages:
       used-by: '使用中：{names}'
       unused: 没有角色在用这个模型
       edit: 调整这个模型
+      upload: 上传 VRM
+      empty: 还没有模型。上传 VRM 文件或去发现免费形象吧。
+      use_model: 使用此模型
+      remove_model: 移除此模型
+      active_badge: 使用中
+      imported: 模型已添加到库中。
+      import_failed: 无法添加此模型。
+      invalid_type: 请选择 .vrm 文件。
+      removed: 模型已移除。
+      delete_confirm: 确定要从此设备移除该模型吗？
     editor:
       model:
         all-models: 全部模型
@@ -395,37 +423,6 @@ pages:
         description: 这台设备上所有 Live2D 模型的文件都会被删除。下次加载时会重新下载每个模型。
         confirm: 清除
         cancel: 取消
-    description: 切换角色的 Live2D、VRM、Spine 模型
-    title: 角色模型
-    sections:
-      section:
-        vrm:
-          title: VRM
-          description: 配置 3D VRM 模型
-        scene: 场景
-    explore:
-      title: 探索虚拟形象
-      description: 探索社区档案、外部模型仓库以及适用于 VRM 的免费模型库。
-      download_add: 下载并添加
-      downloading: 添加中...
-      imported: 已添加到库中。
-      import_failed: 无法导入此模型。请打开其页面手动下载，然后在模型页面上传 .vrm 文件。
-    tip:
-      title: 寻找更多形象模型？
-      description: 厌倦了现有的模型？想要免费下载一些炫酷的新形象？快来查看我们精选的模型目录与模型市场吧。
-      action: 探索虚拟形象
-    library:
-      title: 模型库
-      upload: 上传 VRM
-      empty: 还没有模型。上传 VRM 文件或去发现免费形象吧。
-      use_model: 使用此模型
-      remove_model: 移除此模型
-      active_badge: 使用中
-      imported: 模型已添加到库中。
-      import_failed: 无法添加此模型。
-      invalid_type: 请选择 .vrm 文件。
-      removed: 模型已移除。
-      delete_confirm: 确定要从此设备移除该模型吗？
     preview:
       title: 预览
   modules:

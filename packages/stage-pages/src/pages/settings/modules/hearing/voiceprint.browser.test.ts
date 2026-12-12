@@ -11,12 +11,18 @@ import VoiceprintPage from './voiceprint.vue'
 import 'virtual:uno.css'
 
 // The VAD and the voiceprint model are model runtimes. The fake VAD scores every window as speech.
-vi.mock('@proj-airi/stage-ui/workers/vad/silero-vad', () => ({
-  SileroVad: class {
+// createSileroVad is stubbed too, since the transcribed page imports it.
+vi.mock('@proj-airi/stage-ui/workers/vad/silero-vad', () => {
+  class FakeVad {
     async score() { return 0.9 }
     async close() {}
-  },
-}))
+  }
+  return {
+    SileroVad: FakeVad,
+    MainThreadSileroVad: FakeVad,
+    createSileroVad: async () => new FakeVad(),
+  }
+})
 vi.mock('@proj-airi/stage-ui/libs/voice/speaker-model', () => ({
   computeVoiceprint: vi.fn(async (speech: Float32Array, sampleRate: number) => ({ embedding: new Float32Array([1, 0]), seconds: speech.length / sampleRate })),
 }))

@@ -182,12 +182,12 @@ describe('sessions dialog actions', () => {
 
     await screen.getByRole('button', { name: 'Current chat' }).click()
     // The first press on the row delete only arms its confirmation.
-    await screen.getByRole('button', { name: 'Delete: Second chat' }).click()
+    await screen.getByRole('button', { name: 'Delete conversation: Second chat' }).click()
 
-    await expect.element(screen.getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Confirm delete: Second chat' })).toBeVisible()
     await expect.element(screen.getByLabelText('deleted-session-id')).toHaveTextContent('none')
 
-    await screen.getByRole('button', { name: 'Delete', exact: true }).click()
+    await screen.getByRole('button', { name: 'Confirm delete: Second chat' }).click()
     await expect.element(screen.getByLabelText('deleted-session-id')).toHaveTextContent('session-two')
   })
 

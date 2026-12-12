@@ -19,9 +19,9 @@ export interface SileroVadOptions {
 /** What voice input and the voice check score windows with. */
 export interface VadDetector {
   /** The speech probability of one window, from 0 to 1. */
-  score(window: AudioWindow, signal: AbortSignal): Promise<number>
+  score: (window: AudioWindow, signal: AbortSignal) => Promise<number>
   /** Releases the model. Repeated calls share completion. */
-  close(): Promise<void>
+  close: () => Promise<void>
 }
 
 /**

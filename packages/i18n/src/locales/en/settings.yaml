@@ -206,6 +206,8 @@ model-select:
     downloading: Downloading...
     download-failed: Download failed.
     download-failed-detail: 'Download failed: {error}'
+    download-invalid-url: 'Enter a valid http(s) URL to a .vrm file.'
+    download-not-vrm-url: 'The URL must point directly to a .vrm file.'
     sort:
       name: Name (A-Z)
       date: Last Added
@@ -354,6 +356,24 @@ pages:
       desktop_reset: Desktop data reset.
   models:
     description: VRM
+    title: Models
+    sections:
+      section:
+        vrm:
+          title: VRM
+          description: Configure 3D VRM models and settings
+        scene: Scene
+    explore:
+      title: Discover Avatars
+      description: Explore community archives, external repositories, and free model libraries for VRM models.
+      download_add: Download & Add
+      downloading: Adding…
+      imported: added to your library.
+      import_failed: Could not import this model. Open its page to download it manually, then upload the .vrm file on the Models page.
+    tip:
+      title: Looking for more avatars?
+      description: Tired of the models you have? Looking to download some free cool new ones? Check out our curated catalog of avatars and marketplaces.
+      action: Discover Avatars
     library:
       loading: Loading the models…
       title: Model library
@@ -362,6 +382,16 @@ pages:
       used-by: 'Used by {names}'
       unused: No character uses this model
       edit: Adjust on stage
+      upload: Upload VRM
+      empty: No models yet. Upload a VRM file or discover free avatars.
+      use_model: Use this model
+      remove_model: Remove this model
+      active_badge: Active
+      imported: Model added to your library.
+      import_failed: Could not add this model.
+      invalid_type: Please choose a .vrm file.
+      removed: Model removed.
+      delete_confirm: Remove this model from this device?
     editor:
       model:
         all-models: All models
@@ -404,37 +434,6 @@ pages:
         description: The files of all Live2D models are deleted from this device. Each model downloads again the next time it loads.
         confirm: Clear
         cancel: Cancel
-    description: Live2D, VRM, Spine, MMD, etc.
-    title: Models
-    sections:
-      section:
-        vrm:
-          title: VRM
-          description: Configure 3D VRM models and settings
-        scene: Scene
-    explore:
-      title: Discover Avatars
-      description: Explore community archives, external repositories, and free model libraries for VRM models.
-      download_add: Download & Add
-      downloading: Adding…
-      imported: added to your library.
-      import_failed: Could not import this model. Open its page to download it manually, then upload the .vrm file on the Models page.
-    tip:
-      title: Looking for more avatars?
-      description: Tired of the models you have? Looking to download some free cool new ones? Check out our curated catalog of avatars and marketplaces.
-      action: Discover Avatars
-    library:
-      title: Model Library
-      upload: Upload VRM
-      empty: No models yet. Upload a VRM file or discover free avatars.
-      use_model: Use this model
-      remove_model: Remove this model
-      active_badge: Active
-      imported: Model added to your library.
-      import_failed: Could not add this model.
-      invalid_type: Please choose a .vrm file.
-      removed: Model removed.
-      delete_confirm: Remove this model from this device?
     preview:
       title: Preview
   modules:
