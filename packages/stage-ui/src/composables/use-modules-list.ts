@@ -15,6 +15,7 @@ import { useHearingStore } from '../stores/modules/hearing'
 import { useHomeAssistantStore } from '../stores/modules/home-assistant'
 import { useSpeechStore } from '../stores/modules/speech'
 import { useStickersStore } from '../stores/modules/stickers'
+import { useTwitterStore } from '../stores/modules/twitter'
 import { useWebSearchStore } from '../stores/modules/web-search'
 import { useToolCardsStore } from '../stores/tool-cards'
 
@@ -37,6 +38,7 @@ export function useModulesList() {
   const speechStore = useSpeechStore()
   const stickersStore = useStickersStore()
   const hearingStore = useHearingStore()
+  const twitterStore = useTwitterStore()
   const webSearchStore = useWebSearchStore()
   const minecraftStore = useMinecraftStore()
   const factorioStore = useFactorioStore()
@@ -161,6 +163,15 @@ export function useModulesList() {
       icon: 'i-solar:ticket-bold-duotone',
       to: '/settings/modules/dahlia-tickets',
       configured: true,
+      category: 'messaging',
+    },
+    {
+      id: 'x',
+      name: t('settings.pages.modules.x.title'),
+      description: t('settings.pages.modules.x.description'),
+      icon: 'i-simple-icons:x',
+      to: '/settings/modules/x',
+      configured: twitterStore.configured,
       category: 'messaging',
     },
     // Dahlia: the game she plays on a PC; the desktop app plays it.
