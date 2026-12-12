@@ -86,8 +86,8 @@ const router = useRouter()
         <Header :class="['hidden md:flex']" />
       </div>
       <!-- page -->
-      <div :class="['relative min-h-0', 'flex flex-1 flex-row gap-x-2 gap-y-0 <md:flex-col']">
-        <div :class="['relative min-h-0 min-w-1/2 flex-1']">
+      <div :class="['relative min-h-0 flex flex-1 flex-row <md:flex-col']">
+        <div :class="['relative min-h-0 min-w-0 flex-1']">
           <div
             :class="[
               'absolute left-0 z-15 px-3',
@@ -109,11 +109,10 @@ const router = useRouter()
             @select-avatar-model="router.push('/settings/models')"
           />
         </div>
-        <!-- A fixed width keeps the chat panel narrow on wide screens. A percentage minimum overrode the maximum there. -->
-        <!-- The panel and its action buttons reach the bottom of the stage, above the home indicator. -->
         <InteractiveArea
           v-if="!isMobile"
-          :class="['absolute right-4 top-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] w-[min(440px,45%)]']"
+          resizable
+          :class="['absolute right-4 top-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] h-full']"
         />
       </div>
     </div>

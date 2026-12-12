@@ -101,8 +101,8 @@ const router = useRouter()
         <Header :class="['hidden md:flex']" />
       </div>
       <!-- page -->
-      <div :class="['relative flex flex-1 flex-row gap-x-2 gap-y-0 <md:flex-col']">
-        <div :class="['relative min-w-1/2 flex-1']">
+      <div :class="['relative min-h-0 flex flex-1 flex-row <md:flex-col']">
+        <div :class="['relative min-h-0 min-w-0 flex-1']">
           <div
             :class="[
               'absolute left-0 z-15 px-3',
@@ -122,7 +122,7 @@ const router = useRouter()
           />
         </div>
         <!-- A fixed width keeps the chat panel narrow on wide screens. A percentage minimum overrode the maximum there. -->
-        <InteractiveArea v-if="!isMobile" :class="['absolute bottom-4 right-4 top-0 w-[min(440px,45%)]']" />
+        <InteractiveArea v-if="!isMobile" resizable :class="['absolute bottom-4 right-4 top-0 h-full']" />
       </div>
     </div>
     <Teleport to="body">
