@@ -195,7 +195,7 @@ const timeSeparators = computed(() => {
 })
 const topFadeRatio = computed(() => props.variant === 'mobile' ? 0.2 : 0)
 
-const { itemProps } = useVirtualizerBottomAlignment({
+const { itemProps, renderedItems } = useVirtualizerBottomAlignment({
   container: chatHistoryRef,
   itemCount: renderMessageCount,
   virtualizer: virtualizerRef,
@@ -203,6 +203,7 @@ const { itemProps } = useVirtualizerBottomAlignment({
 
 useChatHistoryScroll({
   container: chatHistoryRef,
+  items: renderedItems,
   messages: renderMessages,
   getKey: getChatHistoryItemKey,
   scrollToIndex,

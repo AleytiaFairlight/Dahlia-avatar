@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatToolCallRendererRegistry, ChatToolCallWidgetRegistry } from '@proj-airi/stage-ui/components'
 import type { ChatHistoryReplyPayload, ChatImageAttachment } from '@proj-airi/stage-ui/components/scenarios/chat'
+import type { ChatSendPayload } from '@proj-airi/stage-ui/stores/chat'
 import type { ChatToolCallRerunEvent } from '@proj-airi/stage-ui/stores/tool-call-rerun'
 import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
@@ -11,7 +12,7 @@ import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useChatInterruption } from '@proj-airi/stage-layouts/composables/use-chat-interruption'
 import { ChatBackgroundTasks, ChatHistory, JournalPreviewModal } from '@proj-airi/stage-ui/components'
-import { ChatImageAttachmentPreview, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, DahliaImagineDialog, DahliaMemorySearchDialog, useChatComposer, useChatImages, useDahliaHistoryActions, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatImageAttachmentPreview, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, DahliaImagineDialog, DahliaMemorySearchDialog, useChatComposer, useChatImages, useDahliaHistoryActions, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { DahliaReplySuggestions } from '@proj-airi/stage-ui/components/scenarios/chat/dahlia-reply-suggestions'
 import { useAnalytics } from '@proj-airi/stage-ui/composables/use-analytics'
 import { useLlmToolsStore } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
@@ -25,7 +26,7 @@ import { BasicTextarea, DropdownMenu, GhostButton } from '@proj-airi/ui'
 import { until, useAsyncState, useElementSize, useLocalStorage, usePreferredReducedMotion } from '@vueuse/core'
 import { nanoid } from 'nanoid/non-secure'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ApprovalGrantModePicker from './approval-grant-mode-picker.vue'
@@ -229,11 +230,17 @@ async function changeApprovalGrant(lane: 'terminal' | 'computer_use', mode: Appr
   }
 }
 
+/** Sends a message of the owner with the tools of the desktop chat. The composer and the actions of a reply use it. */
+function sendToChat(payload: ChatSendPayload) {
+  return chatStore.send({ ...payload, tools: artistryToolReferences })
+}
+provide(chatOwnerSendKey, sendToChat)
+
 const composer = useChatComposer<ChatImageAttachment>({
   activeSessionId,
   // Dahlia: each window (chat, floating chat, fullscreen) keeps its own unsent text across a restart.
   draftStorageKey: `dahlia/chat-draft/desktop${window.location.hash.split('?')[0] || '#/'}`,
-  send: submission => chatStore.send({
+  send: submission => sendToChat({
     sessionId: submission.sessionId,
     text: submission.text,
     replyToMessageId: submission.replyToMessageId,
@@ -242,7 +249,6 @@ const composer = useChatComposer<ChatImageAttachment>({
       data: attachment.data,
       mimeType: attachment.mimeType,
     })),
-    tools: artistryToolReferences,
   }),
 })
 const {

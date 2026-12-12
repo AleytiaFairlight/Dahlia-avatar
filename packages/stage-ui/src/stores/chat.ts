@@ -41,6 +41,7 @@ import {
 } from '../libs/product-signals/headers'
 import { SERVER_URL } from '../libs/server'
 import { getSpeechBusContext, voiceGenerationEnded } from '../services/speech/bus'
+import { ASK_QUESTIONS_TOOL_NAME, askQuestionsContent, composeAskQuestionsPrompt, createAskQuestionsTool } from '../tools/ask-questions'
 import { composeDrawCardPrompt, createDrawCardTool, DRAW_CARD_TOOL_NAME, drawCardContent } from '../tools/draw-card'
 import { createJudgeRecipeTool, judgmentSkillText } from '../tools/judge-recipe'
 import { projectMcpCatalogHistory } from '../tools/mcp-catalog-projection'
@@ -299,6 +300,9 @@ export const useChatStore = defineStore('chat', () => {
   const memory = useMemoryStore()
   // Dahlia: her server gives runs her memory (prompt and tools), so AIRI's memory on the device stays out of them.
   const deviceMemoryInRuns = () => memory.enabled && !DAHLIA_SERVER_MEMORY
+  // The leader makes the cards of tool calls for every window, so its synced action must exist in the leader even when
+  // the leader shows no tool call. Every window creates the chat store, so the chat store creates the card store too.
+  const toolCards = useToolCardsStore()
 
   /** The persona of a session. A session without one uses the selected card. */
   function personaOf(sessionId: string) {
@@ -315,7 +319,8 @@ export const useChatStore = defineStore('chat', () => {
     const persona = personaOf(sessionId)
     const identity = composeSystemPrompt(cardStore.getSystemPrompt(persona))
       + (deviceMemoryInRuns() ? composeMemoryPrompt(memory.indexFor(persona)) : '')
-      + (drawsCards(sessionId) ? composeDrawCardPrompt() : '')
+      + (drawsCards(sessionId) ? composeDrawCardPrompt(toolCards.replyCardFrequency, { askQuestions: asksQuestions(sessionId) }) : '')
+      + (asksQuestions(sessionId) ? composeAskQuestionsPrompt() : '')
     const recipeId = chatSession.sessionMetas[sessionId]?.recipeId
     const recipe = recipeId ? recipes.recipes.find(entry => entry.id === recipeId) : undefined
     return recipe ? identity + composeRecipeSpacePrompt(recipe) : identity
@@ -323,9 +328,6 @@ export const useChatStore = defineStore('chat', () => {
   const wakeWords = useWakeWordsStore()
   const stickersStore = useStickersStore()
   const contextObservability = useContextObservabilityStore()
-  // The leader makes the cards of tool calls for every window, so its synced action must exist in the leader even when
-  // the leader shows no tool call. Every window creates the chat store, so the chat store creates the card store too.
-  const toolCards = useToolCardsStore()
   const { activeSessionId } = storeToRefs(chatSession)
   const { streamingMessage } = storeToRefs(chatStream)
 
@@ -526,6 +528,14 @@ export const useChatStore = defineStore('chat', () => {
    */
   function drawsCards(sessionId: string) {
     return toolCards.replyCardsEnabled && isOwnerSession(sessionId) && !isTaskSession(sessionId)
+  }
+
+  /**
+   * Whether a reply can ask the owner questions with answers to pick: the owner's own chat, with the setting on. Only the
+   * owner answers, so a background task asks none.
+   */
+  function asksQuestions(sessionId: string) {
+    return toolCards.askQuestionsEnabled && isOwnerSession(sessionId) && !isTaskSession(sessionId)
   }
 
   /** Whether a turn answers the owner: not a background task, and not a reply to a stored notice. */
@@ -738,7 +748,8 @@ export const useChatStore = defineStore('chat', () => {
       ...(ownerOnly && recipes.proposalsEnabled ? await createProposeRecipeTool({ propose: recipe => recipes.propose(recipe) }) : []),
       // Cards show in the owner's own chat only. A scene, such as a Discord channel, gets text. A card names its icons
       // from a search, so the model never guesses an icon name.
-      ...(drawsCards(sessionId) ? [...await createDrawCardTool(), ...await createSearchIconsTool()] : []),
+      ...(drawsCards(sessionId) ? [...await createDrawCardTool(toolCards.replyCardFrequency), ...await createSearchIconsTool()] : []),
+      ...(asksQuestions(sessionId) ? await createAskQuestionsTool() : []),
     ]
   }
 
@@ -1310,8 +1321,8 @@ export const useChatStore = defineStore('chat', () => {
       () => createRuntimePromptContext(runtimePrompt.value),
       createMinecraftContext,
     ],
-    // A card that the model draws is part of its answer, so the reply shows the card, not the call.
-    toolContents: { [DRAW_CARD_TOOL_NAME]: drawCardContent },
+    // A card that the model draws and the questions that it asks are part of its reply, so the reply shows them, not the calls.
+    toolContents: { [DRAW_CARD_TOOL_NAME]: drawCardContent, [ASK_QUESTIONS_TOOL_NAME]: askQuestionsContent },
     createId: nanoid,
     unwrapMessage: message => toRaw(message),
     onStateChange: syncRuntimeState,

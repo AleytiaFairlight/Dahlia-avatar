@@ -1,6 +1,8 @@
 import type { ChatAssistantMessage, ChatHistoryItem } from '@proj-airi/core-agent'
 import type { NewMessagesPayload, WireMessage } from '@proj-airi/server-sdk-shared'
 
+import { questionsText } from '../../tools/ask-questions'
+
 /**
  * Extract a plain-text payload from a local `ChatHistoryItem` for upload.
  *
@@ -12,7 +14,7 @@ import type { NewMessagesPayload, WireMessage } from '@proj-airi/server-sdk-shar
  * Expects:
  * - Tool-result and tool-call slices are dropped silently. If you need full
  *   fidelity, wait until the server-side schema grows structured content.
- * - A card uploads as its text, in its own paragraph.
+ * - A card uploads as its text, in its own paragraph. Questions upload with the labels of their answers, in one paragraph.
  *
  * Returns:
  * - The text and card slices for assistant messages with slice arrays; otherwise
@@ -34,6 +36,10 @@ export function extractMessageText(message: ChatHistoryItem): string {
         }
         else if (slice.type === 'card') {
           blocks.push(run, slice.text)
+          run = ''
+        }
+        else if (slice.type === 'choices') {
+          blocks.push(run, questionsText(slice))
           run = ''
         }
       }

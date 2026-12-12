@@ -60,11 +60,14 @@ export type {
 export { mergeLoadedSessionMessages } from './session/merge-loaded-session-messages'
 export type {
   ChatAssistantMessage,
+  ChatChoice,
   ChatHistoryItem,
   ChatInvokedSkill,
   ChatMessage,
+  ChatQuestion,
   ChatSlices,
   ChatSlicesCard,
+  ChatSlicesChoices,
   ChatSlicesSticker,
   ChatSlicesText,
   ChatSlicesToolCall,
