@@ -21,7 +21,10 @@ describe('cloud request boundary', () => {
     expect(String(url)).toBe('https://cloud.example.test/v1/feature-flags')
     expect(new Headers(init?.headers).has('Authorization')).toBe(false)
     expect(init?.credentials).toBe('omit')
-    expect(init?.signal).toBe(controller.signal)
+    // The response timeout combines its own signal with the caller's. Cancelling the caller still cancels the request.
+    expect(init?.signal?.aborted).toBe(false)
+    controller.abort()
+    expect(init?.signal?.aborted).toBe(true)
   })
 
   it('rejects off-origin URLs before sending a request', () => {
