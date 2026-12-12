@@ -343,6 +343,7 @@ pages:
       all_deleted: 已删除所有本地数据。
       desktop_window_centered: 桌面窗口已移至屏幕中央。
       desktop_reset: 桌面数据重置。
+      action_error: 操作失败，请重试。
   models:
     description: 切换角色的 VRM 模型
     title: 角色模型
@@ -765,6 +766,12 @@ pages:
         make_general: '把{name}共享给所有角色'
         saved-on: '保存于{date}'
         general: 共享的秘密
+        off: 长期记忆已关闭，她现在不会用也不会存这些了。
+        add: 告诉她记住
+        add_placeholder: Aleytia 最喜欢的颜色是紫色。
+        remember: 记住
+        reload: 重新加载
+        voice_check: 通过声音验证后才能看到她的记忆。
         entry:
           title: 记忆
           description: 每个角色的小秘密，和大家共享的秘密。
@@ -1245,7 +1252,30 @@ pages:
       terminal:
         title: 随包 Terminal
         description: 连接应用随附的 Terminal 工具。命令默认需要审批。可在聊天输入框为当前会话开启 Turbo。保存并重启后生效。
+        restore: 显示 Terminal 请求
+        approval: Terminal 审批
+        approve: 单次批准
+        reject: 拒绝
         details: 完整执行器报告
+        pending: 等待批准。此命令尚未获得授权。
+        scope: 此命令可以修改文件、启动应用并影响桌面。批准仅适用于这一次具体操作。
+        session: 会话
+        server: 服务器
+        tool: 工具
+        turn: 轮次
+        call: 调用
+        command: 命令
+        working-directory: 工作目录
+        directory-source: Terminal 执行器中的 {source}
+        shell: Shell
+        executor: 执行器
+        expires: 过期时间
+        expires-unlimited: 无限制
+        arguments-identity: 完整参数和请求身份
+        turn-call: '轮次 {turn} · 调用 {call}'
+        request-action: '请求 {request} · 操作 {action}'
+        unavailable: 此审批请求不可用。
+        decision-error: 无法发送审批决定。
         result:
           executed: 命令已完成，请继续核对目标结果。
           failed: 命令失败，之前可能已产生副作用。再次执行前请检查执行报告。
