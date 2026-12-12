@@ -900,6 +900,9 @@ catalogs:
     three:
       specifier: ^0.185.1
       version: 0.185.1
+    thumbhash:
+      specifier: 0.1.1
+      version: 0.1.1
     tinyexec:
       specifier: ^1.3.0
       version: 1.3.0
@@ -3678,6 +3681,15 @@ importers:
         specifier: 'catalog:'
         version: 1.5.0(typescript@6.0.3)
 
+  packages/chat-importers:
+    dependencies:
+      date-fns:
+        specifier: 'catalog:'
+        version: 4.4.0
+      valibot:
+        specifier: 'catalog:'
+        version: 1.5.0(typescript@6.0.3)
+
   packages/core-agent:
     dependencies:
       '@flowershow/remark-wiki-link':
@@ -4433,6 +4445,9 @@ importers:
       '@proj-airi/ccc':
         specifier: workspace:*
         version: link:../ccc
+      '@proj-airi/chat-importers':
+        specifier: workspace:^
+        version: link:../chat-importers
       '@proj-airi/core-agent':
         specifier: workspace:^
         version: link:../core-agent
@@ -4645,6 +4660,9 @@ importers:
       '@proj-airi/ccc':
         specifier: workspace:^
         version: link:../ccc
+      '@proj-airi/chat-importers':
+        specifier: workspace:^
+        version: link:../chat-importers
       '@proj-airi/chromatic':
         specifier: 'catalog:'
         version: 2.0.1
@@ -4888,6 +4906,9 @@ importers:
       splitpanes:
         specifier: 'catalog:'
         version: 4.1.2(vue@3.5.45(typescript@6.0.3))
+      thumbhash:
+        specifier: 'catalog:'
+        version: 0.1.1
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -13216,6 +13237,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
