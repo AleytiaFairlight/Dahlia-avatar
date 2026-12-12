@@ -39,7 +39,7 @@ const emit = defineEmits<{
   selectSession: [sessionId: string]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 /**
  * The search of the list. While it has text, the owner passes only the conversations that match it, and the list
@@ -212,6 +212,19 @@ function deleteDesktopSession(sessionId: string) {
   pendingDeleteSessionId.value = undefined
   emit('deleteSession', sessionId)
 }
+
+/**
+ * The height of a row in px: a compact row renders 50 px (its title and time lines with the row padding, over its
+ * min-h-12), a full row renders 80 px (min-h-20). The list gives it to the rows that it has not drawn yet.
+ */
+const SESSION_ROW_HEIGHT = { compact: 50, full: 80 } as const
+
+/**
+ * A character can have hundreds of conversations. Each row skips its style, layout, and paint while it is out of sight,
+ * so a change of the list, for example a row that moves to the top, costs only the rows near the view. A row that the
+ * browser has not drawn yet takes the height of a row.
+ */
+const rowPlaceholder = computed(() => ({ containIntrinsicSize: `auto ${SESSION_ROW_HEIGHT[props.compact ? 'compact' : 'full']}px` }))
 </script>
 
 <template>
@@ -326,11 +339,31 @@ function deleteDesktopSession(sessionId: string) {
         {{ emptyState.text }}
       </div>
       <TransitionGroup v-else name="session-row" tag="ul" :class="['m-0 list-none p-0', props.compact ? 'space-y-0.5' : 'space-y-2']">
+        <!--
+          A row renders again only when something that it shows changes. The owner keeps a row object while its
+          conversation reads the same, so a new message renders one row, not every row of a long list. The handlers
+          of a row are new functions on each render, so without the memo every row would render again. The memo
+          also carries the list state that a row reads: the swipe and selection state, the rename editor (its title
+          only while this row is renamed, so typing does not re-render the other rows), the pending delete confirm
+          of a compact row, the compact layout, and the locale of the row labels.
+        -->
         <li
           v-for="row in rows"
           :key="row.meta.sessionId"
+          v-memo="[
+            row,
+            expandedSessionId === row.meta.sessionId,
+            selecting,
+            selectedIds.has(row.meta.sessionId),
+            renamingSessionId === row.meta.sessionId,
+            renamingSessionId === row.meta.sessionId ? renameTitle : '',
+            pendingDeleteSessionId === row.meta.sessionId,
+            props.compact,
+            locale,
+          ]"
           :data-session-key="row.meta.sessionId"
-          :class="['overflow-hidden', props.compact ? 'rounded-lg' : 'rounded-2xl']"
+          :style="rowPlaceholder"
+          :class="['[content-visibility:auto] overflow-hidden', props.compact ? 'rounded-lg' : 'rounded-2xl']"
           @mouseleave="props.compact && (pendingDeleteSessionId = undefined)"
           @keydown.esc.stop="handleEscape"
         >
