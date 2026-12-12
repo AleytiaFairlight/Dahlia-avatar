@@ -766,6 +766,7 @@ pages:
         empty: 还没有记忆。
         forget: '忘掉{name}'
         make_general: '把{name}共享给所有角色'
+        saved-on: '保存于{date}'
         general: 共享的秘密
         entry:
           title: 记忆

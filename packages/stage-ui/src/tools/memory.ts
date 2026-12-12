@@ -154,11 +154,11 @@ function problemsOfChange(change: { action: 'rewrite' | 'merge' | 'forget', ids:
   return problems
 }
 
-/** When the fact was said or saved, as the memory page writes it. */
+/** When the fact was saved, as the memory page writes it. */
 function timeOf(entry: MemoryEntry): ApprovalText {
   return {
-    textKey: entry.date ? 'settings.pages.modules.memory-long-term.memories.said-on' : 'settings.pages.modules.memory-long-term.memories.saved-on',
-    params: { date: { date: entry.date ?? entry.updatedAt } },
+    textKey: 'settings.pages.modules.memory-long-term.memories.saved-on',
+    params: { date: { date: entry.updatedAt } },
   }
 }
 

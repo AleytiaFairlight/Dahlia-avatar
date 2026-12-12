@@ -6,7 +6,6 @@ import { nanoid } from 'nanoid'
 import { storeToRefs } from 'pinia'
 import { computed, inject, shallowReactive, toValue, watch } from 'vue'
 
-import { useChatStore } from '../../../../stores/chat'
 import { useChatSessionStore } from '../../../../stores/chat/session-store'
 
 /**
@@ -33,15 +32,14 @@ const sendingReplies = shallowReactive(new Set<string>())
  * What a reply lets the owner do from inside it: answer its questions, or take a next step of its card. An action sends
  * the next message of the owner in the chat that shows the reply.
  *
- * The actions lock while one of them sends, once the owner has written after the reply, and while the chat cannot take a
- * message, for example when it is archived. So an old reply never sends into the conversation of today. A view without
+ * The actions lock while one of them sends, or once the owner has written after the reply. So an old reply never
+ * sends into the conversation of today. A view without
  * a composer provides no send, so its replies lock too.
  *
  * @param messageId The reply. A reply that streams now is not in the history yet, so its actions stay open.
  */
 export function useReplyActions(messageId: MaybeRefOrGetter<string | undefined>) {
   const ownerSend = inject(chatOwnerSendKey, undefined)
-  const { activeChatArchived } = storeToRefs(useChatStore())
   const sessions = useChatSessionStore()
   const { activeSessionId, messages } = storeToRefs(sessions)
 
@@ -53,7 +51,7 @@ export function useReplyActions(messageId: MaybeRefOrGetter<string | undefined>)
   })
   const locked = computed(() => {
     const id = toValue(messageId)
-    return !ownerSend || activeChatArchived.value || superseded.value || (id !== undefined && sendingReplies.has(id))
+    return !ownerSend || superseded.value || (id !== undefined && sendingReplies.has(id))
   })
 
   /**

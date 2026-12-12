@@ -64,7 +64,7 @@ describe('memory approval tools', () => {
   const own: MemoryEntry = { id: 'own-id', description: 'The owner has an interview on Wednesday.', body: 'Interview on Wednesday.', persona: 'airi', updatedAt: 0 }
   const cat: MemoryEntry = { id: 'cat-id', description: 'The owner likes cats.', body: 'Likes cats.', updatedAt: 0 }
   const tuanzi: MemoryEntry = { id: 'tuanzi-id', description: 'The owner has a cat named Tuanzi.', body: 'A cat named Tuanzi.', updatedAt: 0 }
-  const own2: MemoryEntry = { id: 'own-2-id', description: 'The owner reads science fiction.', body: 'Half way through a novel.', persona: 'airi', date: '2026-12-01', updatedAt: 0 }
+  const own2: MemoryEntry = { id: 'own-2-id', description: 'The owner reads science fiction.', body: 'Half way through a novel.', persona: 'airi', updatedAt: 0 }
   let calls = 0
 
   /** The tools over the entries above. `removed` holds the entries that the owner removed in Settings. */
@@ -120,7 +120,7 @@ describe('memory approval tools', () => {
       labels: { titleKey: 'stage.chat.reply-approval.memory-share.title', approveKey: 'stage.chat.reply-approval.memory-share.approve', rejectKey: 'stage.chat.reply-approval.memory-share.reject' },
       units: [
         { rows: [{ text: own.description, body: own.body, details: from({ textKey: 'settings.pages.modules.memory-long-term.memories.saved-on', params: { date: { date: 0 } } }) }] },
-        { rows: [{ text: own2.description, body: own2.body, details: from({ textKey: 'settings.pages.modules.memory-long-term.memories.said-on', params: { date: { date: '2026-12-01' } } }) }] },
+        { rows: [{ text: own2.description, body: own2.body, details: from({ textKey: 'settings.pages.modules.memory-long-term.memories.saved-on', params: { date: { date: 0 } } }) }] },
       ],
     })
     // The result keeps the request, so the card shows it later.

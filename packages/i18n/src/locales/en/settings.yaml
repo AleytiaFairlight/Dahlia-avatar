@@ -793,6 +793,7 @@ pages:
         empty: No memories yet.
         forget: 'Forget {name}'
         make_general: 'Share {name} with every character'
+        saved-on: 'Saved on {date}'
         general: Shared secrets
         entry:
           title: Memories

@@ -1,4 +1,9 @@
-import type { ImageThumbnail } from '@proj-airi/server-sdk-shared/v2'
+/** The ThumbHash preview of one synced image: its size and its encoded hash. */
+export interface ImageThumbnail {
+  width: number
+  height: number
+  hash: string
+}
 
 import { decodeBase64, encodeBase64 } from '@moeru/std/base64'
 import { rgbaToThumbHash, thumbHashToDataURL } from 'thumbhash'
