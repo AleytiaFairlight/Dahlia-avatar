@@ -776,7 +776,8 @@ describe('chat history', () => {
     await vi.waitFor(() => expect(screen.container.querySelector('pre')?.textContent).toBe(content))
   })
 
-  it('links missing Flux on the Dahlia service to the Subscription page', async () => {
+  // Dahlia has no Flux subscription page: an out-of-credit failure shows its plain-words title, and no link.
+  it('shows the out-of-credit title without a subscription link', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)*', component: { render: () => null } }] })
     const screen = await render(ChatHistory, {
       props: {
@@ -786,12 +787,12 @@ describe('chat history', () => {
       global: { plugins: [createEnglishI18n(), router] },
     })
 
-    const link = screen.getByRole('link', { name: 'Open Subscription' })
-    await expect.element(link).toHaveAttribute('href', '/settings/flux')
-    expect(screen.container.textContent).toContain('Out of Flux for this request')
+    await expect.element(screen.getByText('Out of Flux for this request')).toBeVisible()
+    expect(screen.container.textContent).not.toContain('Open Subscription')
   })
 
-  it('offers sign-in for the Dahlia service and the provider settings for an own key', async () => {
+  // Dahlia has no sign-in: a refused key goes to the provider settings, whether the service answered as official or not.
+  it('offers the provider settings for a refused key', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)*', component: { render: () => null } }] })
     const screen = await render(ChatHistory, {
       props: {
@@ -806,8 +807,9 @@ describe('chat history', () => {
       global: { plugins: [createEnglishI18n(), router] },
     })
 
-    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible()
-    await expect.element(screen.getByRole('link', { name: 'Open Providers' })).toHaveAttribute('href', '/settings/providers')
+    await vi.waitFor(() => expect(screen.container.querySelectorAll('a[href="/settings/providers"]')).toHaveLength(2))
+    const actions = [...screen.container.querySelectorAll('button, a')].map(element => element.textContent?.trim())
+    expect(actions).not.toContain('Sign in')
   })
 
   it('emits retry-message for an error after partial assistant output', async () => {

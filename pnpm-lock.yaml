@@ -4493,6 +4493,9 @@ importers:
       d3:
         specifier: 'catalog:'
         version: 7.9.0
+      date-fns:
+        specifier: 'catalog:'
+        version: 4.4.0
       dompurify:
         specifier: 'catalog:'
         version: 3.4.18
