@@ -14,6 +14,7 @@ internal sealed class KirieHostI18n
 {
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _messages;
     private readonly string _fallbackLocale;
+    private readonly Action<string, string>? _onMissing;
     private string? _locale;
 
     /// <param name="messages">Per-locale tables, keyed by locale then message key.</param>
@@ -22,11 +23,13 @@ internal sealed class KirieHostI18n
     public KirieHostI18n(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> messages,
         string? locale,
-        string fallbackLocale = "en")
+        string fallbackLocale = "en",
+        Action<string, string>? onMissing = null)
     {
         _messages = messages ?? throw new ArgumentNullException(nameof(messages));
         _locale = locale;
         _fallbackLocale = fallbackLocale ?? throw new ArgumentNullException(nameof(fallbackLocale));
+        _onMissing = onMissing;
     }
 
     /// <summary>Active locale. Setting it switches every later lookup, like Electron's locale signal.</summary>
@@ -46,7 +49,13 @@ internal sealed class KirieHostI18n
     public string T(string key, IReadOnlyDictionary<string, string>? named)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var template = Lookup(_locale, key) ?? Lookup(_fallbackLocale, key) ?? key;
+        var template = Lookup(_locale, key) ?? Lookup(_fallbackLocale, key);
+        if (template is null)
+        {
+            // A key that English lacks is reported the same way, in the fallback locale.
+            _onMissing?.Invoke(_fallbackLocale, key);
+            template = key;
+        }
         if (named is null)
         {
             return template;

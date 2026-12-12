@@ -18,7 +18,14 @@ internal sealed record ComputerUseTerminalSnapshot(
     string? RequestedCwd,
     string EffectiveCwd,
     double? TimeoutMs,
-    string ExecutorPlatform)
+    string ExecutorPlatform,
+    string Protocol = "airi-terminal-approval/1",
+    string PreparedId = "",
+    string CwdSource = "runner-state",
+    long ExecutorPid = 0,
+    string ExecutorCwd = "",
+    bool Detached = false,
+    bool WindowsHide = false)
 {
     /// <summary>Canonical identity of the immutable operation, for duplicate detection.</summary>
     public string CanonicalKey()
@@ -27,6 +34,9 @@ internal sealed record ComputerUseTerminalSnapshot(
         return string.Join("\0", RequestId, ToolCallId, Shell, argv, Command, RequestedCwd ?? string.Empty, EffectiveCwd, TimeoutMs?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty, ExecutorPlatform);
     }
 }
+
+/// <summary>The scope that an Auto (or Full) grant keeps. Mirrors <c>AutoScope</c>.</summary>
+internal sealed record ComputerUseAutoScope(string? WorkspaceRoot, string? FrozenAppName);
 
 /// <summary>
 /// One Auto review card. The terminal shape carries the workspace-relative
@@ -181,6 +191,46 @@ internal static class ComputerUseAutoPolicy
     public static bool IsAutoGrantForegroundDenied(string? appName, string? windowTitle)
     {
         return IsDeniedWindow(appName) || IsDeniedWindow(windowTitle) || IsTerminalWindow(appName) || IsTerminalWindow(windowTitle);
+    }
+
+    /// <summary>
+    /// Reads the scope one Auto mode keeps: the workspace of Command Auto, or the
+    /// app of Computer Use Auto. Full keeps none. Mirrors <c>readAutoScope</c> /
+    /// <c>AutoScope</c> in <c>computer-use/auto-policy.ts</c>.
+    /// </summary>
+    public static async Task<(ComputerUseAutoScope? Scope, string? UnavailableReason)> ReadAutoScopeAsync(
+        ComputerUseLane lane,
+        ComputerUseApprovalMode mode,
+        Func<Task<string?>>? readCommandWorkspace,
+        Func<Task<ComputerUseForegroundApp?>>? readForegroundApp)
+    {
+        if (mode == ComputerUseApprovalMode.Full)
+        {
+            return (new ComputerUseAutoScope(null, null), null);
+        }
+
+        if (lane == ComputerUseLane.Terminal)
+        {
+            var workspaceRoot = readCommandWorkspace is not null ? await readCommandWorkspace().ConfigureAwait(false) : null;
+            return string.IsNullOrEmpty(workspaceRoot)
+                ? (null, "workspace_unavailable")
+                : (new ComputerUseAutoScope(workspaceRoot, null), null);
+        }
+
+        var foreground = readForegroundApp is not null ? await readForegroundApp().ConfigureAwait(false) : null;
+        var appName = (foreground?.AppName ?? string.Empty).Trim();
+        if (appName.Length == 0)
+        {
+            return (null, "foreground_unavailable");
+        }
+
+        // Auto never acts in a password manager, an authenticator, a wallet, or a terminal.
+        if (IsAutoGrantForegroundDenied(foreground!.AppName, foreground.WindowTitle))
+        {
+            return (null, "foreground_denied");
+        }
+
+        return (new ComputerUseAutoScope(null, appName), null);
     }
 
     /// <summary>

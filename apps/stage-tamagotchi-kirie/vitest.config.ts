@@ -35,6 +35,7 @@ export default defineConfig({
             'src-web/src/renderer/dahlia-host.test.ts',
             'src-web/src/renderer/stores/tools/builtin/widgets.test.ts',
             'src-web/src/renderer/stores/tools/mcp.test.ts',
+            'src-web/src/renderer/utils/stage-loading.test.ts',
           ],
           exclude: ['src-web/src/renderer/host-context/**/*.browser.test.ts'],
         },

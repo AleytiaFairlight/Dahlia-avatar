@@ -562,12 +562,6 @@ internal static class KiriePluginRegistry
         return Path.IsPathFullyQualified(entrypoint) ? entrypoint : Path.GetFullPath(Path.Combine(manifestDir, entrypoint));
     }
 
-    public static string AppendCacheBustKey(string entrypoint, string cacheBustKey)
-    {
-        var delimiter = entrypoint.Contains('?') ? '&' : '?';
-        return $"{entrypoint}{delimiter}cacheBust={Uri.EscapeDataString(cacheBustKey)}";
-    }
-
     private static string? ResolveDirectory(string path)
     {
         try

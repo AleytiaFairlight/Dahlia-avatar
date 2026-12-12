@@ -51,9 +51,13 @@ internal sealed record KirieMcpTestResult(bool Ok, string? Error, List<string>? 
 /// the same sorted discovery with per-server failure aggregation, the same
 /// host exposure policy, the same dispatch timeouts, the same
 /// <c>mcp.json</c> read/write normalization, and the same connection-test
-/// shape (stderr tail kept on failure). Differences: only stdio servers
-/// start (HTTP configs record an error status instead of connecting); the
-/// bundled Terminal is not injected (no <c>terminal.mjs</c> ships with Kirie);
+/// shape (stderr tail kept on failure), including the longer deadline a
+/// bundled Wayland capture pays for Portal consent. Differences: only stdio
+/// servers start (HTTP configs record an error status instead of
+/// connecting); the bundled Terminal is not injected (no
+/// <c>terminal.mjs</c> ships with Kirie, so the host picks no
+/// <c>COMPUTER_USE_EXECUTOR</c> and forwards no Wayland session env — a
+/// configured <c>airi-terminal</c> server carries its own);
 /// and approval-required calls on Host-controlled servers answer
 /// preparation-only, because the action manager and the approval UI behind
 /// the private commit/discard requests have no Kirie counterpart yet.
@@ -230,7 +234,9 @@ internal sealed class KirieMcpManager : IDisposable
                         continue;
                     var description = tool["description"]?.GetValue<string>();
                     if (serverName == KirieMcpProtocol.BundledTerminalServerName && toolName == "terminal_exec")
-                        description = KirieMcpProtocol.AugmentTerminalExecDescription(description);
+                        description = KirieMcpProtocol.AugmentTerminalExecDescription(
+                            description,
+                            session.Config.Env.TryGetValue("COMPUTER_USE_EXECUTOR", out var executor) && executor == "auv-wayland");
                     tools.Add(new ElectronMcpToolDescriptorPayload(
                         serverName,
                         $"{serverName}{KirieMcpProtocol.ToolNameSeparator}{toolName}",
@@ -291,7 +297,10 @@ internal sealed class KirieMcpManager : IDisposable
         if (exposure == KirieMcpToolExposure.Disabled)
             return Payload(KirieMcpProtocol.FailedBeforeDispatchResult($"MCP tool is disabled by the Host: {name}"));
 
-        using var timeout = new CancellationTokenSource(KirieMcpProtocol.McpRequestMaxTotalTimeoutMs);
+        // A Wayland display capture waits out Portal consent; every other call keeps the ordinary deadline.
+        var capturesWayland = KirieMcpProtocol.IsWaylandCaptureCall(serverName, toolName, arguments, session.Config.Env);
+        using var timeout = new CancellationTokenSource(
+            capturesWayland ? KirieMcpProtocol.WaylandMcpRequestTimeoutMs : KirieMcpProtocol.McpRequestMaxTotalTimeoutMs);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, session.Lifetime.Token, timeout.Token);
         var result = KirieMcpProtocol.NormalizeCallToolResult(
             await session.Connection.CallToolAsync(toolName, arguments ?? new JsonObject(), meta: null, linked.Token));

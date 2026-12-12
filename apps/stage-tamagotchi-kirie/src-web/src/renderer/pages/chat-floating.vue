@@ -3,18 +3,19 @@ import type { ResizeEdge } from '@gd-kirie/platform'
 
 import type { ChatFloatingDelta, ChatFloatingResizeEdge, ChatFloatingState, ChatWindowPreferences } from '../../shared/eventa'
 
-import { getHostEventaContext, useHostEventaInvoke, useHostMouseAroundWindowBorder, useHostMouseInElement, useHostWindowMove, useHostWindowResize } from '@proj-airi/stage-host-context'
+import { getHostEventaContext, useHostEventaInvoke, useHostMouseAroundWindowBorder, useHostMouseInElement, useHostWindowResize } from '@proj-airi/stage-host-context'
 import { ChatSessionsDrawer } from '@proj-airi/stage-ui/components'
 import { useDanmakuFeedExpiry } from '@proj-airi/stage-ui/composables/use-danmaku-feed-expiry'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
-import { refDebounced, useLocalStorage, usePreferredReducedMotion } from '@vueuse/core'
+import { refDebounced, useEventListener, useLocalStorage, usePreferredReducedMotion, useTimeoutFn } from '@vueuse/core'
 import { animate, createSpring } from 'animejs'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ChatDanmakuFeedMenu from '../components/chat-window/chat-danmaku-feed-menu.vue'
+import ChatMagnetEdge from '../components/chat-window/chat-magnet-edge.vue'
 import ChatSpeechMuteButton from '../components/chat-window/chat-speech-mute-button.vue'
 import ChatWindowStyleMenu from '../components/chat-window/chat-window-style-menu.vue'
 import InteractiveArea from '../components/InteractiveArea.vue'
@@ -24,7 +25,8 @@ import {
   electronChatFloatingContentHidden,
   electronChatFloatingFold,
   electronChatFloatingGetState,
-  electronChatFloatingMoveBy,
+  electronChatFloatingMoveEnd,
+  electronChatFloatingMoveTo,
   electronChatFloatingResizeBy,
   electronChatFloatingStateChanged,
   electronChatWindowSetPreferences,
@@ -32,6 +34,7 @@ import {
 import { chatHeaderButtonClass } from '../components/chat-window/chat-header-button'
 import { useChatDraftHandover } from '../composables/use-chat-draft-handover'
 import { dismissOverlays, useChatFloatingClickThrough } from '../composables/use-chat-floating-click-through'
+import { useChatMagnet } from '../composables/use-chat-magnet'
 import { useControlsIslandStore } from '../stores/controls-island'
 
 const { activeCard } = storeToRefs(useAiriCardStore())
@@ -43,15 +46,16 @@ useChatDraftHandover(interactiveArea)
 
 // Folded until the host answers, so the first unfold plays the same animation
 // as every later one.
-const state = shallowRef<ChatFloatingState>({ placement: 'attached', danmaku: false, side: 'left', resizeEdges: [], folded: true, relocating: false, pinned: false })
+const state = shallowRef<ChatFloatingState>({ placement: 'attached', danmaku: false, side: 'left', resizeEdges: [], folded: true, pinned: false })
 const getState = useHostEventaInvoke(electronChatFloatingGetState)
 const reportContentHidden = useHostEventaInvoke(electronChatFloatingContentHidden)
 const resizeBy = useHostEventaInvoke(electronChatFloatingResizeBy)
-const moveBy = useHostEventaInvoke(electronChatFloatingMoveBy)
+const moveTo = useHostEventaInvoke(electronChatFloatingMoveTo)
+const endMove = useHostEventaInvoke(electronChatFloatingMoveEnd)
 const foldChat = useHostEventaInvoke(electronChatFloatingFold)
 const setPreferences = useHostEventaInvoke(electronChatWindowSetPreferences)
-const { beginMove } = useHostWindowMove()
 const beginResize = useHostWindowResize()
+const magnet = useChatMagnet()
 
 // The host can emit before this page mounts, so the first state comes from
 // the invoke and later ones from the event.
@@ -68,8 +72,8 @@ function reportHidden() {
   void reportContentHidden({}).catch(error => console.error('[chat-floating] Failed to report the folded content:', error))
 }
 
-// A free chat stays where the user drags it.
-const freePlacement = computed(() => state.value.placement === 'free')
+/** Whether the chat stays on the main window. The grip moves it either way: a hard pull tears it off. */
+const attached = computed(() => state.value.placement === 'attached')
 const danmaku = computed(() => state.value.danmaku)
 // The danmaku feed starts with its composer folded, because it is mostly read.
 const composerFolded = useLocalStorage('chat-window/danmaku/composer-folded', true)
@@ -92,9 +96,9 @@ const { hitTest } = useChatFloatingClickThrough({
   pinned: () => state.value.pinned,
   passiveArea: () => passiveFeed.value ? interactiveArea.value?.historyLayer : undefined,
 })
-// The content stays mounted while it is hidden, so a fold or a move to the
-// other side keeps the unsent draft, attachments and reply target.
-const contentShown = computed(() => !state.value.folded && !state.value.relocating)
+// The content stays mounted while it is hidden, so a fold keeps the unsent
+// draft, attachments and reply target.
+const contentShown = computed(() => !state.value.folded)
 // Menus and dialogs close as the content hides, so they neither stay on
 // screen during the fold nor come back with the next unfold.
 watch(contentShown, (shown) => {
@@ -147,7 +151,7 @@ function toggleDanmaku() {
 // changes. A free chat has a pin of its own.
 const { alwaysOnTop } = storeToRefs(useSettings())
 function togglePinned() {
-  if (state.value.placement === 'attached')
+  if (attached.value)
     alwaysOnTop.value = !state.value.pinned
   else
     savePreference({ pinned: !state.value.pinned })
@@ -210,21 +214,99 @@ const resizeCornerLabels = computed<Record<ResizeCorner, string>>(() => ({
   sw: t('tamagotchi.stage.chat-window.resize-corner.sw'),
 }))
 
-// The native window gestures follow the pointer outside the window too, and
-// the window manager keeps the window on a display.
-function startMove(event: PointerEvent) {
-  if (event.button !== 0)
-    return
-  void beginMove().catch(error => console.error('[chat-floating] Failed to begin moving the chat:', error))
-}
-
+// The native resize gestures follow the pointer outside the window too, and
+// the window manager keeps the window on a display. The grip drags by
+// `electronChatFloatingMoveTo` instead of a native gesture, so the host
+// magnet can attach, resist and tear the chat while it moves.
 function startResize(event: PointerEvent, edge: ChatFloatingResizeEdge) {
   if (event.button !== 0)
     return
   void beginResize(nativeResizeEdges[edge]).catch(error => console.error('[chat-floating] Failed to begin resizing the chat:', error))
 }
 
-/** Keyboard step for the drag handle and the resize corners, in CSS pixels. */
+interface HeldPointer {
+  /** The pressed grip, which holds the pointer capture. */
+  element: HTMLElement
+  pointerId: number
+  pressX: number
+  pressY: number
+  /** Window position when the press started. */
+  windowX: number
+  windowY: number
+}
+
+/** `undefined` when no grip is held. */
+let heldPointer: HeldPointer | undefined
+
+function holdPointer(event: PointerEvent) {
+  if (event.button !== 0)
+    return
+  const element = event.currentTarget as HTMLElement
+  element.setPointerCapture(event.pointerId)
+  heldPointer = {
+    element,
+    pointerId: event.pointerId,
+    pressX: event.screenX,
+    pressY: event.screenY,
+    windowX: window.screenX,
+    windowY: window.screenY,
+  }
+}
+
+/**
+ * Asks for the window position that the pointer movement since the press
+ * gives. It is measured from the press, not from the window: a screen edge
+ * can stop the window, and a drag that goes on must still reach the next
+ * display.
+ */
+function moveWithHeldPointer(event: PointerEvent) {
+  // A release can miss this window, for example while another window takes the
+  // pointer. A move with no button down ends the hold instead.
+  if (heldPointer && event.buttons === 0) {
+    releasePointer()
+    return
+  }
+  if (!heldPointer)
+    return
+
+  void moveTo({
+    x: Math.round(heldPointer.windowX + event.screenX - heldPointer.pressX),
+    y: Math.round(heldPointer.windowY + event.screenY - heldPointer.pressY),
+  }).catch(error => console.error('[chat-floating] Failed to move the chat:', error))
+}
+
+// Capture ends on release, cancel or removal of the element alike. A hold
+// that ends without them gives the capture back here.
+function releasePointer() {
+  if (heldPointer?.element.hasPointerCapture(heldPointer.pointerId))
+    heldPointer.element.releasePointerCapture(heldPointer.pointerId)
+  const moved = heldPointer !== undefined
+  heldPointer = undefined
+  if (moved)
+    void endMove({}).catch(error => console.error('[chat-floating] Failed to end moving the chat:', error))
+}
+
+// A window that loses focus has no press left in it.
+useEventListener(window, 'blur', releasePointer)
+
+/**
+ * Where the arrow keys put the window. An attached window resists, so the presses add up here, and enough of them take
+ * it off. A pause ends the move, as the release of the pointer ends a drag.
+ */
+let keyboardPosition: { x: number, y: number } | undefined
+const { start: endKeyboardMove } = useTimeoutFn(() => {
+  keyboardPosition = undefined
+  void endMove({}).catch(error => console.error('[chat-floating] Failed to end moving the chat:', error))
+}, 500, { immediate: false })
+
+function moveByKeyboard(delta: ChatFloatingDelta) {
+  const from = keyboardPosition ?? { x: window.screenX, y: window.screenY }
+  keyboardPosition = { x: from.x + delta.deltaX, y: from.y + delta.deltaY }
+  endKeyboardMove()
+  return moveTo(keyboardPosition)
+}
+
+/** Keyboard step for the drag handle and the resize corners, in screen pixels. */
 const keyboardStep = 16
 
 /** Moves or resizes the window from the arrow keys. */
@@ -280,7 +362,6 @@ function handleArrowKey(event: KeyboardEvent, applyDelta: (delta: ChatFloatingDe
               <div :class="['i-lucide:minimize-2 size-4']" />
             </button>
             <button
-              v-if="freePlacement"
               :title="t('tamagotchi.stage.chat-window.move')"
               :aria-label="t('tamagotchi.stage.chat-window.move')"
               :class="[
@@ -289,8 +370,11 @@ function handleArrowKey(event: KeyboardEvent, applyDelta: (delta: ChatFloatingDe
                 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-300',
                 'text-neutral-400 hover:bg-neutral-200 dark:text-neutral-500 dark:hover:bg-neutral-800',
               ]"
-              @pointerdown="startMove"
-              @keydown="handleArrowKey($event, moveBy)"
+              @pointerdown="holdPointer"
+              @pointermove="moveWithHeldPointer"
+              @pointerup="releasePointer"
+              @lostpointercapture="releasePointer"
+              @keydown="handleArrowKey($event, moveByKeyboard)"
             >
               <div :class="['i-ph:dots-six-vertical-bold size-4']" />
             </button>
@@ -385,7 +469,8 @@ function handleArrowKey(event: KeyboardEvent, applyDelta: (delta: ChatFloatingDe
           @pointerdown="startResize($event, edge)"
           @keydown="handleArrowKey($event, (delta: ChatFloatingDelta) => resizeBy({ ...delta, direction: edge }))"
         />
-        <WindowResizeBorder :shown="nearResizeEdge || nearResizeEdgeFor250Ms" :class="['rounded-3xl']" />
+        <WindowResizeBorder :shown="(nearResizeEdge || nearResizeEdgeFor250Ms) && !magnet.busy.value" :class="['rounded-3xl']" />
+        <ChatMagnetEdge :magnet="magnet" />
       </div>
     </Transition>
     <ChatSessionsDrawer v-model="sessionsDrawerOpen" />

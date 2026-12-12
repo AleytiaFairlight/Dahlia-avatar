@@ -113,7 +113,7 @@ internal sealed record ComputerUseTerminalBinding(
 /// </summary>
 internal sealed class ComputerUseChatRequest
 {
-    public ComputerUseChatRequest(string id, string sessionId, string? turnId, string? toolCallId, int senderId, long createdAt, long expiresAt)
+    public ComputerUseChatRequest(string id, string sessionId, string? turnId, string? toolCallId, int senderId, long createdAt, long expiresAt, string? text = null)
     {
         Id = id;
         SessionId = sessionId;
@@ -122,6 +122,7 @@ internal sealed class ComputerUseChatRequest
         SenderId = senderId;
         CreatedAt = createdAt;
         ExpiresAt = expiresAt;
+        Text = text;
     }
 
     public string Id { get; }
@@ -131,12 +132,15 @@ internal sealed class ComputerUseChatRequest
     public int SenderId { get; }
     public long CreatedAt { get; }
     public long ExpiresAt { get; }
+
+    /// <summary>The submitted chat text, shown on a terminal approval card. Null when the renderer sent none.</summary>
+    public string? Text { get; }
     public bool Closed { get; internal set; }
     public bool Cancelled { get; internal set; }
 
     public ComputerUseChatRequest Snapshot()
     {
-        var copy = new ComputerUseChatRequest(Id, SessionId, TurnId, ToolCallId, SenderId, CreatedAt, ExpiresAt);
+        var copy = new ComputerUseChatRequest(Id, SessionId, TurnId, ToolCallId, SenderId, CreatedAt, ExpiresAt, Text);
         copy.Closed = Closed;
         copy.Cancelled = Cancelled;
         return copy;
@@ -149,6 +153,13 @@ internal sealed class ComputerUseChatRequest
 /// </summary>
 internal sealed record ComputerUseAutoGrant(
     CancellationToken Signal,
+    string? WorkspaceRoot,
+    string? FrozenAppName);
+
+/// <summary>One lane grant as the chat menu reads it. Mirrors <c>ApprovalGrantDetails</c>.</summary>
+internal sealed record ComputerUseGrantDetails(
+    ComputerUseApprovalMode Mode,
+    long? ExpiresAt,
     string? WorkspaceRoot,
     string? FrozenAppName);
 
@@ -335,7 +346,7 @@ internal sealed class ComputerUsePendingActionManager
     /// supplies the independently verified host source. Mirrors
     /// <c>registerRequest</c>.
     /// </summary>
-    public ComputerUseChatRequest RegisterRequest(string sessionId, string? turnId, string? toolCallId, int senderId)
+    public ComputerUseChatRequest RegisterRequest(string sessionId, string? turnId, string? toolCallId, int senderId, string? text = null)
     {
         if (senderId <= 0)
         {
@@ -383,7 +394,7 @@ internal sealed class ComputerUsePendingActionManager
             }
 
             var request = new ComputerUseChatRequest(
-                NewRequestId(), sessionId.Trim(), turnId, toolCallId, senderId, now, now + RequestTtlMs);
+                NewRequestId(), sessionId.Trim(), turnId, toolCallId, senderId, now, now + RequestTtlMs, text);
             _requests.Add(request.Id, new RequestEntry(request));
             return request.Snapshot();
         }
@@ -454,6 +465,21 @@ internal sealed class ComputerUsePendingActionManager
         }
     }
 
+    /// <summary>
+    /// The grant a chat menu reads: its mode, when Auto returns to Ask, and the
+    /// scope it keeps. Mirrors <c>grantDetails</c> / <c>ApprovalGrantDetails</c>.
+    /// </summary>
+    public ComputerUseGrantDetails GrantDetails(ComputerUseLane lane, string sessionId, int? senderId)
+    {
+        lock (_gate)
+        {
+            var grant = LiveGrantLocked(lane, sessionId, senderId);
+            return grant is null
+                ? new ComputerUseGrantDetails(ComputerUseApprovalMode.Ask, null, null, null)
+                : new ComputerUseGrantDetails(grant.Mode, grant.ExpiresAt, grant.WorkspaceRoot, grant.FrozenAppName);
+        }
+    }
+
     /// <summary>The Full signal. Auto does not reuse it: a present signal means the dialog is skipped entirely.</summary>
     public bool HasFullGrant(ComputerUseLane lane, string sessionId, int? senderId, out CancellationToken signal)
     {
@@ -487,14 +513,29 @@ internal sealed class ComputerUsePendingActionManager
     }
 
     /// <summary>
-    /// Stores one lane grant after the user confirms it. Replacing or
-    /// clearing a grant aborts reviews and dispatches that have not started.
-    /// Command Auto keeps the workspace shown in the confirmation.
+    /// Stores one lane grant after the owner agrees to it in the chat.
+    /// Replacing or clearing a grant aborts reviews and dispatches that have
+    /// not started, but the same mode with the same scope keeps the grant,
+    /// its reviews, and its dispatches; Auto starts its time again. Command
+    /// Auto keeps the workspace shown in the consent.
     /// </summary>
     public void SetGrant(ComputerUseLane lane, string sessionId, int senderId, ComputerUseApprovalMode mode, string? workspaceRoot = null, string? frozenAppName = null)
     {
         lock (_gate)
         {
+            frozenAppName = frozenAppName?.Trim();
+            var current = LiveGrantLocked(lane, sessionId, senderId);
+            if (current is not null && current.Mode == mode
+                && current.WorkspaceRoot == workspaceRoot && current.FrozenAppName == frozenAppName)
+            {
+                if (current.Mode == ComputerUseApprovalMode.Auto)
+                {
+                    current.ExpiresAt = _nowUnixMs() + _autoGrantTtlMs;
+                }
+
+                return;
+            }
+
             ClearGrantLocked(lane, sessionId, senderId);
             if (mode == ComputerUseApprovalMode.Ask)
             {
@@ -506,7 +547,6 @@ internal sealed class ComputerUsePendingActionManager
                 throw new InvalidOperationException("Command Auto requires a workspace.");
             }
 
-            frozenAppName = frozenAppName?.Trim();
             if (mode == ComputerUseApprovalMode.Auto && lane == ComputerUseLane.ComputerUse && string.IsNullOrEmpty(frozenAppName))
             {
                 throw new InvalidOperationException("Computer Use Auto requires a frozen application.");

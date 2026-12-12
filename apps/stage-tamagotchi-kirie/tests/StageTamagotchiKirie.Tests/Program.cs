@@ -50,6 +50,7 @@ internal static class Program
             TestsDahliaStorageGuard();
             TestsDahliaWindowRecovery();
             TestsDahliaLogging();
+            W15ParityTests.RunAll();
             Console.WriteLine("StageTamagotchiKirie.Tests passed.");
             return 0;
         }
@@ -200,68 +201,30 @@ internal static class Program
     {
         var workArea = new Rect2I(0, 25, 1920, 1055);
         var chatSize = new Vector2I(360, 520);
-        var leftBottom = AttachedChatLayout.Preferred;
-        var rightBottom = new AttachedChatLayout(AttachedChatSide.Right, AttachedChatAnchor.Bottom);
-        var leftTop = new AttachedChatLayout(AttachedChatSide.Left, AttachedChatAnchor.Top);
-
+        // The attached offset is the user's, not a chosen side: the default is left with the
+        // bottoms in line, and following the main window keeps a fitting offset.
         AssertEqual(
-            AttachedChatSide.Right,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(100, 300, 450, 600), chatSize, workArea, leftBottom, 24).Side,
-            "attached chat moves right without room on the left");
-        AssertEqual(
-            AttachedChatSide.Right,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(370, 300, 450, 600), chatSize, workArea, rightBottom, 24).Side,
-            "attached chat stays right until the left has room to spare");
-        AssertEqual(
-            AttachedChatSide.Left,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(400, 300, 450, 600), chatSize, workArea, rightBottom, 24).Side,
-            "attached chat returns left with room to spare");
-        AssertEqual(
-            AttachedChatAnchor.Top,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(1000, 25, 450, 300), chatSize, workArea, leftBottom, 24).Anchor,
-            "attached chat lines up with the top near the top of the work area");
-        AssertEqual(
-            AttachedChatAnchor.Top,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(1000, 250, 450, 300), chatSize, workArea, leftTop, 24).Anchor,
-            "attached chat stays top anchored until the bottom has room to spare");
-        AssertEqual(
-            AttachedChatAnchor.Bottom,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(1000, 280, 450, 300), chatSize, workArea, leftTop, 24).Anchor,
-            "attached chat returns to the bottom anchor with room to spare");
-        AssertEqual(
-            AttachedChatSide.Left,
-            FloatingChatPlacement.ChooseAttachedLayout(
-                new Rect2I(380, 300, 1300, 600), chatSize, workArea, rightBottom, 24).Side,
-            "attached chat goes back left when neither side has room to spare");
-
-        AssertEqual(
+            new Vector2I(-520, -40),
+            FloatingChatPlacement.DefaultAttachedOffset(new Vector2I(450, 600), new Vector2I(520, 640)),
+            "default attached offset");
+        AssertEqual<Vector2I?>(
+            new Vector2I(-100, 292),
+            FloatingChatPlacement.FollowingOffset(
+                new Rect2I(1200, 200, 242, 292),
+                new Vector2I(440, 520),
+                new Rect2I(0, 25, 1920, 1100),
+                new Vector2I(-100, -520),
+                new Vector2I(-100, -520)),
+            "following offset returns to the in-line place below");
+        AssertEqual<Vector2I?>(
             new Vector2I(-360, 80),
-            FloatingChatPlacement.AttachedOffset(
-                new Rect2I(1000, 300, 450, 600), chatSize, workArea, leftBottom),
-            "left bottom attached offset");
-        AssertEqual(
-            new Vector2I(450, 0),
-            FloatingChatPlacement.AttachedOffset(
-                new Rect2I(100, 25, 450, 300),
+            FloatingChatPlacement.FollowingOffset(
+                new Rect2I(1000, 300, 450, 600),
                 chatSize,
                 workArea,
-                new AttachedChatLayout(AttachedChatSide.Right, AttachedChatAnchor.Top)),
-            "right top attached offset");
-        AssertEqual(
-            new Vector2I(-100, 0),
-            FloatingChatPlacement.AttachedOffset(
-                new Rect2I(100, 25, 450, 300), chatSize, workArea, leftBottom),
-            "attached offset without room stays in the work area");
-        AssertEqual(
-            "n,w,nw",
-            string.Join(',', FloatingChatPlacement.AttachedResizeEdges(leftBottom)),
-            "left bottom attached resize edges");
+                new Vector2I(-360, 80),
+                new Vector2I(-360, 80)),
+            "attached chat stays while its offset fits");
 
         DisplayArea[] displays =
         [
