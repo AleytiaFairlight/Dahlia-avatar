@@ -53,7 +53,8 @@ internal sealed class ChatWindowManager : IDisposable
             microphonePermissions,
             _preferences,
             chatContext => AttachChat(chatContext, ChatWindowPreferences.FloatingMode),
-            EmitButtonState);
+            EmitButtonState,
+            EmitMagnet);
         _modeSwitch = new ChatModeSwitch(
             () => _preferences.Current.Mode,
             mode => _preferences.Save(_preferences.Current with { Mode = mode }),
@@ -173,7 +174,6 @@ internal sealed class ChatWindowManager : IDisposable
         var settings = _preferences.Current;
         return new ChatWindowPreferencesPayload(
             mode,
-            settings.Placement,
             settings.Danmaku,
             settings.Pinned);
     }
@@ -189,12 +189,6 @@ internal sealed class ChatWindowManager : IDisposable
             throw new ArgumentException($"Unknown chat window mode: {requestedMode}");
         }
 
-        if (changes.Placement is { } requestedPlacement
-            && !ChatWindowPreferences.IsPlacement(requestedPlacement))
-        {
-            throw new ArgumentException($"Unknown floating chat placement: {requestedPlacement}");
-        }
-
         await _modeSwitch.RunAsync(() => SavePreferences(changes));
         try
         {
@@ -207,28 +201,20 @@ internal sealed class ChatWindowManager : IDisposable
     }
 
     /// <summary>
-    /// Saves the placement, the message feed, and the pin. They are saved before a mode switch, so
-    /// a floating window that the switch creates starts in them.
+    /// Saves the message feed and the pin. They are saved before a mode switch, so a floating
+    /// window that the switch creates starts in them. The placement is the magnet's alone.
     /// </summary>
     private void SavePreferences(ChatWindowPreferencesChangePayload changes)
     {
         var previous = _preferences.Current;
         var next = previous with
         {
-            Placement = changes.Placement ?? previous.Placement,
             Danmaku = changes.Danmaku ?? previous.Danmaku,
             Pinned = changes.Pinned ?? previous.Pinned,
         };
 
         _preferences.Save(next);
-        // Only a new placement attaches the chat again. An attached chat keeps its layout through a
-        // new pin or message feed, so it does not jump to the preferred side while the main window
-        // stays still.
-        if (next.Placement != previous.Placement)
-        {
-            _floating.ApplyPlacement();
-        }
-        else if (next.Danmaku != previous.Danmaku || next.Pinned != previous.Pinned)
+        if (next.Danmaku != previous.Danmaku || next.Pinned != previous.Pinned)
         {
             _floating.ApplyPreferences();
         }
@@ -263,6 +249,15 @@ internal sealed class ChatWindowManager : IDisposable
         if (!_disposed)
         {
             _mainContext.Emit(ChatWindowContracts.ChatButtonStateChanged, ButtonState());
+        }
+    }
+
+    /// <summary>The main window draws its part of the magnet, like the chat window draws its own.</summary>
+    private void EmitMagnet(ChatMagnetStatePayload? state)
+    {
+        if (!_disposed)
+        {
+            _mainContext.Emit(ChatWindowContracts.ChatMagnetChanged, state);
         }
     }
 

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { DahliaVoiceEffect } from '@proj-airi/stage-ui/libs/dahlia-voice-effects'
 
+import type { TrayControlPreset } from './tray-controls-presets'
+
 import { useStopSpeakingButton } from '@proj-airi/stage-layouts/composables/useStopSpeakingButton'
+import { DAHLIA_ANIMATION_IDLE_KEY } from '@proj-airi/stage-ui-three/dahlia-animations'
+import { DAHLIA_DANCE_KEY } from '@proj-airi/stage-ui-three/dahlia-dance'
+import { DAHLIA_SPEECH_BUBBLE_KEY } from '@proj-airi/stage-ui-three/dahlia-speech-bubble'
 import { DAHLIA_CHAT_BUBBLES_KEY } from '@proj-airi/stage-ui/libs/dahlia-chat-bubbles'
 import { DAHLIA_MOOD_BUBBLES_KEY } from '@proj-airi/stage-ui/libs/dahlia-mood-bubbles'
 import { DAHLIA_DESKTOP_STICKERS_KEY } from '@proj-airi/stage-ui/libs/dahlia-sticker-slap'
 import { DAHLIA_VOICE_EFFECT_KEY, DAHLIA_VOICE_EFFECTS } from '@proj-airi/stage-ui/libs/dahlia-voice-effects'
-import { DAHLIA_ANIMATION_IDLE_KEY } from '@proj-airi/stage-ui-three/dahlia-animations'
-import { DAHLIA_DANCE_KEY } from '@proj-airi/stage-ui-three/dahlia-dance'
-import { DAHLIA_SPEECH_BUBBLE_KEY } from '@proj-airi/stage-ui-three/dahlia-speech-bubble'
 import { useSettings, useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import { useTheme } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
@@ -20,15 +22,12 @@ import { RouterLink } from 'vue-router'
 import { createPlaybackSpeakingReader } from '../../composables/playback-speaking-reader'
 import { useHostTrayControls } from '../../host-context/tray-controls'
 import { useControlsIslandStore } from '../../stores/controls-island'
-
-import type { TrayControlPreset } from './tray-controls-presets'
-
 import {
   controlsCustomizerRoute,
   DEFAULT_BASIC_TRAY_CONTROLS,
   DEFAULT_FUN_TRAY_CONTROLS,
-  trayCustomControlsStorageKey,
   trayControlPresetStorageKey,
+  trayCustomControlsStorageKey,
 } from './tray-controls-presets'
 
 // Tray CONTROLS tab: quick presets plus customizer routing. Mirrors the

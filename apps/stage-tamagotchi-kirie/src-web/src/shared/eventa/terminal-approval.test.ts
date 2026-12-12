@@ -4,7 +4,14 @@ import * as v from 'valibot'
 
 import {
   autoApprovalReview,
+  hostApprovalDecide,
+  hostApprovalList,
+  hostApprovalPresented,
+  hostApprovalReveal,
+  hostApprovalSettled,
   sessionApprovalGrant,
+  sessionApprovalGrantDetails,
+  sessionApprovalGrantPreview,
   terminalApprovalViewSchema,
   terminalApprovalWindow,
   terminalOutcomeNotice,
@@ -42,6 +49,13 @@ describe('terminal-approval contracts', () => {
     expect(terminalApprovalWindow.pageMounted.sendEvent.id).toBe('eventa:invoke:page-mounted:electron:windows:terminal-approval-send')
     expect(terminalApprovalWindow.pageUnmounted.sendEvent.id).toBe('eventa:invoke:page-unmounted:electron:windows:terminal-approval-send')
     expect(sessionApprovalGrant.sendEvent.id).toBe('eventa:invoke:terminal-approval:session-grant-send')
+    expect(sessionApprovalGrantPreview.sendEvent.id).toBe('eventa:invoke:terminal-approval:session-grant-preview-send')
+    expect(sessionApprovalGrantDetails.sendEvent.id).toBe('eventa:invoke:terminal-approval:session-grant-details-send')
+    expect(hostApprovalList.sendEvent.id).toBe('eventa:invoke:host-approval:list-send')
+    expect(hostApprovalDecide.sendEvent.id).toBe('eventa:invoke:host-approval:decide-send')
+    expect(hostApprovalPresented.id).toBe('eventa:event:host-approval:presented')
+    expect(hostApprovalSettled.id).toBe('eventa:event:host-approval:settled')
+    expect(hostApprovalReveal.id).toBe('eventa:event:host-approval:reveal')
     expect(autoApprovalReview.sendEvent.id).toBe('eventa:invoke:terminal-approval:auto-review-send')
     expect(terminalOutcomeNotice.sendEvent.id).toBe('eventa:invoke:terminal-approval:outcome-notice-send')
   })
@@ -63,21 +77,17 @@ describe('terminal-approval contracts', () => {
     }
   })
 
-  it('parses a confirmation approval view for the approval page', () => {
+  it('parses a confirmation approval view for the approval card', () => {
     const view = v.parse(terminalApprovalViewSchema, {
       kind: 'confirmation',
       actionId: 'action-2',
-      expiresAt: Number.MAX_SAFE_INTEGER,
-      title: 'Allow access?',
-      detail: 'The tool wants to read a file.',
-      cancelLabel: 'Deny',
-      allowLabel: 'Allow',
+      summary: 'The tool wants to read a file.',
       sessionId: 'session-2',
     })
 
     expect(view.kind).toBe('confirmation')
     if (view.kind === 'confirmation') {
-      expect(view.title).toBe('Allow access?')
+      expect(view.summary).toBe('The tool wants to read a file.')
       expect(view.turnId).toBeUndefined()
     }
   })

@@ -9,6 +9,7 @@ import factorioIcon from '../assets/factorio-simple.png'
 
 import { useDahliaAuth } from '../stores/dahlia-auth'
 import { useDahliaMemoryStore } from '../stores/dahlia-memory'
+import { useMcpStore } from '../stores/mcp'
 import { useFactorioStore } from '../stores/modules/gaming-factorio'
 import { useMinecraftStore } from '../stores/modules/gaming-minecraft'
 import { useHearingStore } from '../stores/modules/hearing'
@@ -45,6 +46,7 @@ export function useModulesList() {
   const homeAssistantStore = useHomeAssistantStore()
   const dahliaAuth = useDahliaAuth()
   const dahliaMemory = useDahliaMemoryStore()
+  const mcpStore = useMcpStore()
   const toolCardsStore = useToolCardsStore()
   const beatSyncState = ref<BeatSyncDetectorState>()
   const beatSyncSupported = isBeatSyncSupported()
@@ -219,7 +221,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.mcp-server.description'),
       icon: 'i-solar:server-bold-duotone',
       to: '/settings/modules/mcp',
-      configured: false,
+      configured: mcpStore.connected,
       category: 'essential',
     },
     ...(beatSyncSupported

@@ -14,6 +14,7 @@ import { breakpointsTailwind, useBreakpoints, useMouse } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
 const paused = ref(false)
@@ -76,6 +77,8 @@ const cursorPosition = computed(() => ({
   x: mouseX.value,
   y: mouseY.value,
 }))
+
+const router = useRouter()
 </script>
 
 <template>
@@ -98,8 +101,8 @@ const cursorPosition = computed(() => ({
         <Header :class="['hidden md:flex']" />
       </div>
       <!-- page -->
-      <div :class="['relative flex flex-1 flex-row gap-x-2 gap-y-0 <md:flex-col']">
-        <div :class="['relative min-w-1/2 flex-1']">
+      <div :class="['relative min-h-0 flex flex-1 flex-row <md:flex-col']">
+        <div :class="['relative min-h-0 min-w-0 flex-1']">
           <div
             :class="[
               'absolute left-0 z-15 px-3',
@@ -115,10 +118,11 @@ const cursorPosition = computed(() => ({
             :enable-orbit-controls="!isMobile"
             :paused="paused"
             @error="markModelFailed"
+            @select-avatar-model="router.push('/settings/models')"
           />
         </div>
         <!-- A fixed width keeps the chat panel narrow on wide screens. A percentage minimum overrode the maximum there. -->
-        <InteractiveArea v-if="!isMobile" :class="['absolute right-4 h-[85dvh] w-[min(440px,45%)] flex flex-col']" />
+        <InteractiveArea v-if="!isMobile" resizable :class="['absolute bottom-4 right-4 top-0 h-full']" />
       </div>
     </div>
     <Teleport to="body">

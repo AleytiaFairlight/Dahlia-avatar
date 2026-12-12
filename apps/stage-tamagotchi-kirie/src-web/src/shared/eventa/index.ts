@@ -22,7 +22,7 @@ import type {
 } from '@proj-airi/stage-ui-three/trace'
 import type { ChatHistoryReplyPayload } from '@proj-airi/stage-ui/components/scenarios/chat'
 import type { McpDispatchOutcome } from '@proj-airi/stage-ui/tools/mcp'
-import type { Rectangle } from 'electron'
+import type { Rectangle, Size } from 'electron'
 
 import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
 
@@ -125,8 +125,8 @@ export type ChatWindowMode = 'legacy' | 'floating'
 /**
  * Where the floating chat window stays.
  *
- * - `attached`: beside the main window, which it follows.
- * - `free`: where the user drags it.
+ * - `attached`: on the edge of the main window, moving with it. A chat that comes near the main window attaches.
+ * - `free`: where the user drags it. A hard pull takes an attached chat off.
  */
 export type ChatFloatingPlacement = 'attached' | 'free'
 
@@ -136,7 +136,6 @@ export type ChatFloatingResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' 
 /** Chat window choices that the host saves for every chat renderer. */
 export interface ChatWindowPreferences {
   mode: ChatWindowMode
-  placement: ChatFloatingPlacement
   /**
    * Shows the floating chat as a message feed: the composer folds away, and
    * read messages hide.
@@ -153,7 +152,11 @@ export interface ChatWindowPreferences {
 export interface ChatFloatingState {
   placement: ChatFloatingPlacement
   danmaku: boolean
-  /** The side of the main window that an attached chat sits on. It is `left` for a `free` chat. */
+  /**
+   * The side of the main window that an attached chat sits on. The renderer
+   * folds toward the character on this side. A chat that leaves the main
+   * window keeps it.
+   */
   side: 'left' | 'right'
   /**
    * The edges and corners that resize the chat. A `free` chat resizes from
@@ -167,15 +170,27 @@ export interface ChatFloatingState {
    * hides the window.
    */
   folded: boolean
-  /**
-   * `true` while an attached chat moves to the other side of the main window.
-   * The renderer hides the content and calls
-   * {@link electronChatFloatingContentHidden}. The host then moves the window
-   * and sets this back to `false`.
-   */
-  relocating: boolean
   /** Whether the chat window stays above other windows. */
   pinned: boolean
+}
+
+/**
+ * The magnet between the floating chat and the main window, while a drag moves the chat or the chat attaches. Both
+ * windows draw their part of it. All sizes are screen pixels, and the rectangles are relative to the main window.
+ */
+export interface ChatMagnetState {
+  attached: boolean
+  /** How near the chat is, from 0 to 1. A chat that reached 1 attaches. */
+  closeness: number
+  /** How hard the hand pulls on an attached chat, from 0 to 1. A chat that reached 1 tears off. */
+  tension: number
+  /** How hard the hand pushes an attached chat onto the main window, from 0 to 1. A chat that reached 1 tears off. */
+  pressure: number
+  main: Size
+  chat: Rectangle
+  /** The surfaces of the chat window. The message feed has no column. */
+  panel: Rectangle
+  column?: Rectangle
 }
 
 /**
@@ -198,7 +213,7 @@ export interface ChatFloatingDelta {
 // The Godot host answers requests without a body only when they carry `{}`.
 export const electronGetChatButtonState = defineInvokeEventa<ChatButtonState, Record<string, never>>('eventa:invoke:electron:windows:chat:get-button-state')
 export const electronChatButtonStateChanged = defineEventa<ChatButtonState>('eventa:event:electron:windows:chat:button-state-changed')
-/** Reads the saved placement, message feed, and pin, with the mode of the chat that asks. */
+/** Reads the saved message feed and pin, with the mode of the chat that asks. */
 export const electronChatWindowGetPreferences = defineInvokeEventa<ChatWindowPreferences, Record<string, never>>('eventa:invoke:electron:windows:chat:get-preferences')
 /**
  * Saves the preferences that a control changes. A mode that differs from the
@@ -215,6 +230,18 @@ export const electronChatFloatingContentHidden = defineInvokeEventa<void, Record
 export const electronChatFloatingFold = defineInvokeEventa<void, Record<string, never>>('eventa:invoke:electron:windows:chat-floating:fold')
 /** Moves a `free` chat from the keyboard. The pointer moves it with the native window gesture. */
 export const electronChatFloatingMoveBy = defineInvokeEventa<void, ChatFloatingDelta>('eventa:invoke:electron:windows:chat-floating:move-by')
+/**
+ * Moves the floating chat to where its drag handle puts it: the window
+ * position in screen pixels, before the magnet and the screen edges move it.
+ * The host keeps the whole chat on the display that would hold most of it, so
+ * a drag can carry the chat to another display. The first call starts a drag,
+ * and {@link electronChatFloatingMoveEnd} ends it.
+ */
+export const electronChatFloatingMoveTo = defineInvokeEventa<void, { x: number, y: number }>('eventa:invoke:electron:windows:chat-floating:move-to')
+/** The hand let go of the drag handle. An attached chat that it pulled goes back to its place. */
+export const electronChatFloatingMoveEnd = defineInvokeEventa<void, Record<string, never>>('eventa:invoke:electron:windows:chat-floating:move-end')
+/** Tells the main window and the chat about the magnet. `undefined` ends it. */
+export const electronChatMagnetChanged = defineEventa<ChatMagnetState | undefined>('eventa:event:electron:windows:chat-floating:magnet-changed')
 /** Resizes the chat from the keyboard. The pointer resizes it with the native window gesture. */
 export const electronChatFloatingResizeBy = defineInvokeEventa<void, ChatFloatingDelta & { direction: ChatFloatingResizeEdge }>('eventa:invoke:electron:windows:chat-floating:resize-by')
 

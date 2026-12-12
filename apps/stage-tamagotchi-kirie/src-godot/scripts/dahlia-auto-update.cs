@@ -20,6 +20,14 @@ internal enum DahliaUpdateStatus
 internal sealed record DahliaUpdateInfo(string Version);
 
 /// <summary>
+/// Dahlia: one download-progress report, mirroring the desktop host's
+/// <c>AutoUpdaterProgress</c>. <see cref="Total"/> stays 0 while the feed
+/// names no size (the renderer then shows a bare percentage), and
+/// <see cref="Transferred"/> never passes a known total.
+/// </summary>
+internal sealed record DahliaUpdateProgress(double Percent, long BytesPerSecond, long Transferred, long Total);
+
+/// <summary>
 /// Dahlia: the update mechanism behind <see cref="DahliaAutoUpdate"/>. The service owns the
 /// schedule; the source owns checking, downloading, and installing, and reports every state
 /// change through <see cref="StateChanged"/>.
@@ -32,9 +40,18 @@ internal interface IDahliaUpdateSource
 
     event Action? StateChanged;
 
+    /// <summary>The latest progress of the running download, or null outside one.</summary>
+    DahliaUpdateProgress? Progress { get; }
+
+    /// <summary>Raised as a download reports bytes; separate from <see cref="StateChanged"/> so progress never reads as a new release.</summary>
+    event Action? ProgressChanged;
+
     Task CheckForUpdatesAsync();
 
     Task DownloadUpdateAsync();
+
+    /// <summary>Cancels a running download. The state settles back to Available so it can be retried.</summary>
+    Task CancelDownloadAsync();
 
     Task QuitAndInstallAsync();
 }
@@ -48,12 +65,21 @@ internal sealed class DahliaDisabledUpdateSource : IDahliaUpdateSource
 
     public event Action? StateChanged;
 
+    public DahliaUpdateProgress? Progress => null;
+
+    public event Action? ProgressChanged;
+
     public Task CheckForUpdatesAsync()
     {
         return Task.CompletedTask;
     }
 
     public Task DownloadUpdateAsync()
+    {
+        return Task.CompletedTask;
+    }
+
+    public Task CancelDownloadAsync()
     {
         return Task.CompletedTask;
     }
@@ -108,6 +134,7 @@ internal sealed class DahliaAutoUpdate : IDisposable
     private double _installElapsed;
     private bool _installing;
     private bool _startupPending;
+    private bool _downloadSuppressed;
     private bool _disposed;
 
     public DahliaAutoUpdate(
@@ -179,8 +206,13 @@ internal sealed class DahliaAutoUpdate : IDisposable
         }
     }
 
+    /// <summary>The latest progress of the running download, for the update prompt.</summary>
+    public DahliaUpdateProgress? DownloadProgress => _source.Progress;
+
     /// <summary>
-    /// One hourly check, unless an update already waits to be installed.
+    /// One hourly check, unless an update already waits to be installed. A
+    /// check is also what lifts a stopped download's suppression: the release
+    /// it finds then downloads again, once.
     /// </summary>
     public void PollForCheck()
     {
@@ -189,7 +221,25 @@ internal sealed class DahliaAutoUpdate : IDisposable
             return;
         }
 
+        _downloadSuppressed = false;
         Forget(_source.CheckForUpdatesAsync(), "update check failed");
+    }
+
+    /// <summary>
+    /// Stops a running download and settles back to Available for a retry.
+    /// The automatic download the Available state would start stays
+    /// suppressed until the next check, so Stop never loops into a fresh
+    /// download. Mirrors the desktop host's <c>cancelDownload</c>.
+    /// </summary>
+    public async Task CancelDownloadAsync()
+    {
+        if (_disposed || _source.Status == DahliaUpdateStatus.Disabled)
+        {
+            return;
+        }
+
+        _downloadSuppressed = true;
+        await _source.CancelDownloadAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -257,6 +307,12 @@ internal sealed class DahliaAutoUpdate : IDisposable
         // The source shares one download between callers, so a repeated 'available' starts nothing new.
         if (_source.Status == DahliaUpdateStatus.Available)
         {
+            if (_downloadSuppressed)
+            {
+                _logger($"download of {_source.Info?.Version ?? "the new release"} stopped; the next check retries it");
+                return;
+            }
+
             _logger($"downloading {_source.Info?.Version ?? "the new release"}");
             Forget(_source.DownloadUpdateAsync(), "download failed; trying again at the next check");
             return;
@@ -347,6 +403,7 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
     private DahliaUpdateManifest? _pending;
     private Task? _checkInflight;
     private Task? _downloadInflight;
+    private CancellationTokenSource? _downloadCancel;
     private bool _installStarted;
     private bool _disposed;
 
@@ -370,7 +427,11 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
 
     public DahliaUpdateInfo? Info { get; private set; }
 
+    public DahliaUpdateProgress? Progress { get; private set; }
+
     public event Action? StateChanged;
+
+    public event Action? ProgressChanged;
 
     /// <summary>
     /// Callers that arrive while a check runs share its task, so the feed resolves once
@@ -444,14 +505,47 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
         }
     }
 
+    /// <summary>
+    /// Cancels the running download through its token and waits for it to
+    /// settle, so the state already reports Available when this returns.
+    /// Mirrors the desktop host's <c>cancelDownload</c>.
+    /// </summary>
+    public async Task CancelDownloadAsync()
+    {
+        Task? inflight;
+        lock (_inflightLock)
+        {
+            inflight = _downloadInflight;
+        }
+
+        _downloadCancel?.Cancel();
+        if (inflight is not null)
+        {
+            try
+            {
+                await inflight.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // A cancelled download settles as Available inside its run; nothing propagates.
+            }
+        }
+    }
+
     private async Task RunDownloadUpdateAsync()
     {
+        using var cancel = new CancellationTokenSource();
+        _downloadCancel = cancel;
+        var startedAt = DateTimeOffset.UtcNow;
+        long transferred = 0;
+        var total = _pending?.Files.Sum(file => file.Size) ?? 0;
         try
         {
-            await _gate.WaitAsync();
+            await _gate.WaitAsync(cancel.Token);
             try
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
+                cancel.Token.ThrowIfCancellationRequested();
                 if (Status == DahliaUpdateStatus.Downloaded || _pending is null)
                 {
                     return;
@@ -465,25 +559,45 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
                 foreach (var file in _pending.Files)
                 {
                     var path = Path.Combine(_stagingDirectory, file.Name);
-                    using var response = await Http.GetAsync(file.Url);
+                    using var response = await Http.GetAsync(file.Url, cancel.Token);
                     response.EnsureSuccessStatusCode();
-                    var bytes = await response.Content.ReadAsByteArrayAsync();
-                    if (file.Sha512 is not null
-                        && !string.Equals(
-                            Convert.ToHexString(SHA512.HashData(bytes)),
-                            file.Sha512,
-                            StringComparison.OrdinalIgnoreCase))
+                    if (file.Size <= 0 && response.Content.Headers.ContentLength is long length && length > 0)
                     {
-                        throw new InvalidDataException($"The staged file failed its checksum: {file.Name}");
+                        // The feed named no size: the response length still bounds progress.
+                        total = Math.Max(total, transferred + length);
                     }
 
                     // Land whole: a crash never leaves a partial installer behind under its
                     // real name, so the startup path can never launch half a download.
                     var stagingPath = path + ".part";
-                    await File.WriteAllBytesAsync(stagingPath, bytes);
+                    string digest;
+                    using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA512))
+                    using (var input = await response.Content.ReadAsStreamAsync(cancel.Token))
+                    using (var output = new FileStream(stagingPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                    {
+                        var buffer = new byte[81920];
+                        int read;
+                        while ((read = await input.ReadAsync(buffer.AsMemory(), cancel.Token)) > 0)
+                        {
+                            hash.AppendData(buffer, 0, read);
+                            await output.WriteAsync(buffer.AsMemory(0, read), cancel.Token);
+                            transferred += read;
+                            ReportProgress(startedAt, transferred, total);
+                        }
+
+                        digest = Convert.ToHexString(hash.GetCurrentHash());
+                    }
+
+                    if (file.Sha512 is not null
+                        && !string.Equals(digest, file.Sha512, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"The staged file failed its checksum: {file.Name}");
+                    }
+
                     File.Move(stagingPath, path, overwrite: true);
                 }
 
+                Progress = null;
                 SetStatus(DahliaUpdateStatus.Downloaded, Info);
             }
             finally
@@ -491,19 +605,53 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
                 _gate.Release();
             }
         }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested && !_disposed)
+        {
+            // Stopped by the user (or a lane switch on the desktop host): back to
+            // Available so the download can be retried, never a tight error loop.
+            // A partial ".part" never landed; the next download sweeps it.
+            _logger($"download of {_pending?.Version ?? "the new release"} stopped");
+            Progress = null;
+            SetStatus(DahliaUpdateStatus.Available, Info);
+        }
         catch (Exception error)
         {
             // Error, not Available: the schedule's 'available' handler downloads at once, so
             // staying Available would retry in a tight loop. The next hourly check finds the
             // same release again and downloads it there, as on the desktop host.
             _logger($"download failed; trying again at the next check: {error.Message}");
+            Progress = null;
             SetStatus(DahliaUpdateStatus.Error, Info);
         }
         finally
         {
+            if (ReferenceEquals(_downloadCancel, cancel))
+            {
+                _downloadCancel = null;
+            }
+
             lock (_inflightLock)
             {
                 _downloadInflight = null;
+            }
+        }
+    }
+
+    private void ReportProgress(DateTimeOffset startedAt, long transferred, long total)
+    {
+        var elapsed = Math.Max(0.001, (DateTimeOffset.UtcNow - startedAt).TotalSeconds);
+        var bounded = total > 0 ? Math.Min(transferred, total) : transferred;
+        var percent = total > 0 ? bounded * 100.0 / total : 0.0;
+        Progress = new DahliaUpdateProgress(percent, (long)(transferred / elapsed), bounded, total);
+        foreach (var listener in ProgressChanged?.GetInvocationList() ?? [])
+        {
+            try
+            {
+                ((Action)listener)();
+            }
+            catch (Exception error)
+            {
+                _logger($"Failed to notify download progress listener: {error.Message}");
             }
         }
     }
@@ -572,6 +720,7 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
         }
 
         _disposed = true;
+        _downloadCancel?.Cancel();
         _gate.Dispose();
     }
 
@@ -754,7 +903,7 @@ internal sealed class DahliaGodotUpdateSource : IDahliaUpdateSource, IDisposable
 }
 
 /// <summary>Dahlia: one staged file in the Kirie update manifest.</summary>
-internal sealed record DahliaUpdateManifestFile(string Name, string Url, string? Sha512);
+internal sealed record DahliaUpdateManifestFile(string Name, string Url, string? Sha512, long Size = 0);
 
 /// <summary>
 /// Dahlia: the Kirie update manifest (kirie-latest-x64.json) carried by every release.
@@ -821,7 +970,12 @@ internal sealed record DahliaUpdateManifest(
                 sha = shaElement.GetString();
             }
 
-            files.Add(new DahliaUpdateManifestFile(name, fileUrl, sha));
+            var size = entry.TryGetProperty("size", out var sizeElement)
+                && sizeElement.ValueKind == JsonValueKind.Number
+                && sizeElement.TryGetInt64(out var declaredSize) && declaredSize > 0
+                ? declaredSize
+                : 0;
+            files.Add(new DahliaUpdateManifestFile(name, fileUrl, sha, size));
         }
 
         if (files.Count == 0)

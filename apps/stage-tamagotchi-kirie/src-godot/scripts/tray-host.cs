@@ -62,7 +62,6 @@ internal sealed class TrayHost : IDisposable
     private MenuItem _showItem = null!;
     private MenuItem _quitItem = null!;
     private MenuItem? _quickChatItem;
-    private MenuItem? _terminalRestoreItem;
     private MenuItem? _companionItem;
     private MenuItem _inlayItem = null!;
     private MenuItem _widgetsItem = null!;
@@ -164,9 +163,10 @@ internal sealed class TrayHost : IDisposable
     private TrayMenu BuildMenu()
     {
         // The companion windows (quick chat, inlay, widgets, caption, beat-sync)
-        // and the terminal restore hook do not exist in the Kirie host yet. Their
-        // entries start disabled so the menu keeps the Electron layout; a later
-        // Set* companion call replaces the placeholder with a working entry.
+        // do not exist in the Kirie host yet. Their entries start disabled so
+        // the menu keeps the Electron layout; a later Set* companion call
+        // replaces the placeholder with a working entry. (No terminal-approval
+        // restore entry: approvals live in the chat now, on both hosts.)
         _showItem = Item(labels => labels.Show, ShowMainWindow);
         _inlayItem = Item(labels => labels.OpenInlay, null);
         _widgetsItem = Item(labels => labels.OpenWidgets, null);
@@ -283,28 +283,6 @@ internal sealed class TrayHost : IDisposable
 
         _companionItem = item;
         GD.Print("[tray] Companion shell opener attached.");
-    }
-
-    /// <summary>
-    /// Attaches the terminal approval restore entry after Show.
-    /// Mirrors the terminal.restore entry in the Electron tray menu.
-    /// </summary>
-    public void SetTerminalRestore(string label, Action restore)
-    {
-        var item = Item(_ => label, restore);
-        if (_terminalRestoreItem is null)
-        {
-            var index = _rootOrder.IndexOf(_showItem) + 1;
-            _menu.Insert(index, item);
-            _rootOrder.Insert(index, item);
-        }
-        else
-        {
-            ReplaceRootEntry(_terminalRestoreItem, item);
-        }
-
-        _terminalRestoreItem = item;
-        GD.Print("[tray] Terminal restore attached.");
     }
 
     /// <summary>

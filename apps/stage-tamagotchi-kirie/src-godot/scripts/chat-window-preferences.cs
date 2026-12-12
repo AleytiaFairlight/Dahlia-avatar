@@ -6,9 +6,11 @@ using Godot;
 /// <param name="Width">Logical pixels, so the size stays the same on a display with another
 /// scale.</param>
 /// <param name="Height">Logical pixels.</param>
-/// <param name="Position">Native screen pixels. An attached chat takes its position from the main
-/// window.</param>
-internal sealed record FloatingChatBounds(int Width, int Height, Vector2I? Position);
+/// <param name="Position">Native screen pixels, in `free` placement. An attached chat takes its
+/// position from the main window.</param>
+/// <param name="AttachedOffset">Native pixels from the top left corner of the main window, in
+/// `attached` placement. Null attaches at the default place beside the character.</param>
+internal sealed record FloatingChatBounds(int Width, int Height, Vector2I? Position, Vector2I? AttachedOffset = null);
 
 /// <summary>
 /// The saved chat choices: the chat mode, the floating placement, the message feed, and the pin.
@@ -74,6 +76,12 @@ internal sealed class ChatWindowPreferences
             config.SetValue(FloatingSection, "y", position.Y);
         }
 
+        if (next.Floating.AttachedOffset is { } attachedOffset)
+        {
+            config.SetValue(FloatingSection, "attached-offset-x", attachedOffset.X);
+            config.SetValue(FloatingSection, "attached-offset-y", attachedOffset.Y);
+        }
+
         var error = config.Save(ConfigPath);
         if (error != Error.Ok)
         {
@@ -111,6 +119,13 @@ internal sealed class ChatWindowPreferences
                 config.GetValue(FloatingSection, "x").AsInt32(),
                 config.GetValue(FloatingSection, "y").AsInt32())
             : null;
+        var hasAttachedOffset = config.HasSectionKey(FloatingSection, "attached-offset-x")
+            && config.HasSectionKey(FloatingSection, "attached-offset-y");
+        Vector2I? attachedOffset = hasAttachedOffset
+            ? new Vector2I(
+                config.GetValue(FloatingSection, "attached-offset-x").AsInt32(),
+                config.GetValue(FloatingSection, "attached-offset-y").AsInt32())
+            : null;
 
         return new ChatWindowSettings(
             IsMode(mode) ? mode : Default.Mode,
@@ -120,6 +135,7 @@ internal sealed class ChatWindowPreferences
             new FloatingChatBounds(
                 width > 0 ? width : Default.Floating.Width,
                 height > 0 ? height : Default.Floating.Height,
-                position));
+                position,
+                attachedOffset));
     }
 }

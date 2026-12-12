@@ -10,12 +10,12 @@ using Godot;
 /// State model:
 /// - `_folded` is the chat button state. It starts `true`, because no chat shows yet. The renderer
 ///   animates a fold first. The window hides when the renderer reports the content hidden.
-/// - `_layout` is where the attached placement puts the chat against the main window. It changes
-///   only when the current layout stops fitting, or when the preferred one fits again.
-/// - `_relocating` is `true` while the chat moves to the other side of the main window. The
-///   renderer folds the content toward the character, and the window moves while the content is
-///   hidden. Then the content unfolds again.
-/// - `_slide` animates a change of the vertical anchor, which does not cross the character.
+/// - `_attachedOffset` is where the user attached the chat, from the main window. It changes only
+///   when the user moves or resizes the chat. `_offset` is where an attached chat is now; it leaves
+///   `_attachedOffset` when the work area has no room there, and comes back once there is room.
+/// - `_move` is the drag by the grip. During it, the magnet attaches the chat, resists the hand,
+///   and tears off. A glide back after a tear or a release is placed directly: the host runs no
+///   animation clock of its own, so the chat steps to its place instead of gliding over 110 ms.
 /// - The window is created on the first open and freed on a switch to the legacy mode.
 /// - On macOS, an attached chat is a child window of the main window, so the window server moves
 ///   it with the main window during a drag.
@@ -27,27 +27,26 @@ internal sealed class FloatingChatHost : IDisposable
 {
     private const string WindowScenePath = "res://src-godot/floating-chat-window.tscn";
 
-    /// <summary>
-    /// Room, in logical pixels, that an attached chat needs beyond a fit before it returns to the
-    /// preferred layout.
-    /// </summary>
-    private const int ReturnMarginLogical = 24;
-
-    private const ulong SlideMilliseconds = 220;
     private const ulong PersistDelayMilliseconds = 300;
 
+    /// <summary>How long the main window must rest before a free chat near it attaches, in milliseconds.</summary>
+    private const ulong AttachRestMilliseconds = 150;
+
     /// <summary>
-    /// The longest wait, in milliseconds, for the renderer to report a fold or a relocation as
-    /// done. The fold animation takes 380 ms. A renderer that cannot animate never reports, and the
-    /// window would stay on screen.
+    /// The longest wait, in milliseconds, for the renderer to report a fold as done. The fold
+    /// animation takes 380 ms. A renderer that cannot animate never reports, and the window would
+    /// stay on screen.
     /// </summary>
     private const ulong SettleTimeoutMilliseconds = 1000;
 
     /// <summary>
-    /// The smallest floating chat that still shows the composer above one short bubble, in logical
-    /// pixels.
+    /// The smallest floating chat that still shows the composer above one short bubble, with the
+    /// character rail beside the panel, in logical pixels.
     /// </summary>
-    private static readonly Vector2I MinimumLogicalSize = new(300, 260);
+    private static readonly Vector2I MinimumLogicalSize = new(440, 360);
+
+    /// <summary>A work area without edges, for a place that no edge of the screen limits.</summary>
+    private static readonly MagnetRect Everywhere = new(-1_000_000, -1_000_000, 2_000_000, 2_000_000);
 
     // NOTICE:
     // The window server drags the main window by itself. During a drag, the attached chat that
@@ -67,11 +66,21 @@ internal sealed class FloatingChatHost : IDisposable
     private readonly ChatWindowPreferences _preferences;
     private readonly Func<IEventContext, IDisposable> _attachChat;
     private readonly Action _onFoldedChanged;
+    private readonly Action<ChatMagnetStatePayload?>? _onMagnetChanged;
     private FloatingChatWindow? _window;
     private bool _ready;
     private bool _folded = true;
-    private bool _relocating;
-    private AttachedChatLayout _layout = AttachedChatLayout.Preferred;
+    private string _side = "left";
+    private string[] _resizeEdges = FloatingChatPlacement.AllResizeEdges;
+    private Vector2I? _attachedOffset;
+    private Vector2I? _offset;
+    private Vector2I _freePosition;
+    private ChatMove? _move;
+    private bool _attaching;
+    private bool _magnetShown;
+    private Rect2I _restMainRect;
+    private ulong _mainChangedAt;
+    private bool _attachAttempted;
 
     /// <summary>
     /// The size the chat is meant to have, in native pixels. Only a resize changes it.
@@ -82,7 +91,6 @@ internal sealed class FloatingChatHost : IDisposable
     private bool _lastMainVisible;
     private bool _lastMainPinned;
     private Vector2I _lastPosition;
-    private Slide? _slide;
     private ulong? _settleDeadline;
     private ulong? _persistAt;
     private bool _disposed;
@@ -95,7 +103,8 @@ internal sealed class FloatingChatHost : IDisposable
         MicrophonePermissionService microphonePermissions,
         ChatWindowPreferences preferences,
         Func<IEventContext, IDisposable> attachChat,
-        Action onFoldedChanged)
+        Action onFoldedChanged,
+        Action<ChatMagnetStatePayload?>? onMagnetChanged = null)
     {
         _owner = owner;
         _mainWindow = mainWindow;
@@ -105,6 +114,7 @@ internal sealed class FloatingChatHost : IDisposable
         _preferences = preferences;
         _attachChat = attachChat;
         _onFoldedChanged = onFoldedChanged;
+        _onMagnetChanged = onMagnetChanged;
     }
 
     /// <summary>Whether the chat is unfolded. The chat button shows this as pressed.</summary>
@@ -170,7 +180,7 @@ internal sealed class FloatingChatHost : IDisposable
 
     /// <summary>
     /// Applies the saved pin and message feed without moving the window. An attached chat keeps the
-    /// pin of the main window and its layout.
+    /// pin of the main window.
     /// </summary>
     public void ApplyPreferences()
     {
@@ -188,7 +198,8 @@ internal sealed class FloatingChatHost : IDisposable
     }
 
     /// <summary>
-    /// Follows the main window, runs the anchor slide, and saves a moved or resized chat.
+    /// Follows the main window, attaches a free chat the main window came near once it rests, and
+    /// saves a moved or resized chat.
     /// </summary>
     public void Process()
     {
@@ -210,7 +221,7 @@ internal sealed class FloatingChatHost : IDisposable
             _size = window.Size;
             if (IsAttached)
             {
-                MoveToLayout(window);
+                Settle(window);
             }
 
             SchedulePersist(now);
@@ -220,12 +231,17 @@ internal sealed class FloatingChatHost : IDisposable
         {
             FollowMain(window, now);
         }
+        else
+        {
+            TrackMainRest(window, now);
+        }
 
         if (window.Position != _lastPosition)
         {
             _lastPosition = window.Position;
-            if (!IsAttached)
+            if (!IsAttached && _move is null)
             {
+                _freePosition = window.Position;
                 SchedulePersist(now);
             }
         }
@@ -269,6 +285,8 @@ internal sealed class FloatingChatHost : IDisposable
                 Math.Max(window.MinSize.X, Mathf.RoundToInt(saved.Width * scale)),
                 Math.Max(window.MinSize.Y, Mathf.RoundToInt(saved.Height * scale)));
             _size = window.Size;
+            _attachedOffset = saved.AttachedOffset;
+            _offset = null;
 
             // The saved position can be on a display that is gone or smaller now.
             if (!IsAttached && saved.Position is { } position)
@@ -285,9 +303,18 @@ internal sealed class FloatingChatHost : IDisposable
                 DesktopWindowSizing.MoveToUsableCenter(window);
             }
 
+            _freePosition = window.Position;
+            // The main window can have another size than when the place was saved.
+            if (_attachedOffset is { } attachedOffset)
+            {
+                var main = MainRect();
+                AttachAt(main, main.Position + attachedOffset);
+            }
+
             window.Initialize(_registry, _rendererUrl, _microphonePermissions, Attach);
             ApplyPlacementTo(window);
             _lastPosition = window.Position;
+            _freePosition = window.Position;
         }
         catch
         {
@@ -317,6 +344,13 @@ internal sealed class FloatingChatHost : IDisposable
                 ChatWindowContracts.FloatingMoveBy,
                 (ChatFloatingMoveByPayload payload, CancellationToken _) =>
                     Complete(window => MoveBy(window, payload))),
+            context.RegisterInvokeHandler(
+                ChatWindowContracts.FloatingMoveTo,
+                (ChatFloatingMoveToPayload payload, CancellationToken _) =>
+                    Complete(window => MoveTo(window, payload))),
+            context.RegisterInvokeHandler(
+                ChatWindowContracts.FloatingMoveEnd,
+                (EmptyPayload _, CancellationToken _) => Complete(MoveEnd)),
             context.RegisterInvokeHandler(
                 ChatWindowContracts.FloatingResizeBy,
                 (ChatFloatingResizeByPayload payload, CancellationToken _) =>
@@ -365,10 +399,11 @@ internal sealed class FloatingChatHost : IDisposable
             return;
         }
 
+        ClearMagnet();
         _window = null;
         _ready = false;
-        _relocating = false;
-        _slide = null;
+        _move = null;
+        _attaching = false;
         _settleDeadline = null;
         _persistAt = null;
         SetFolded(true);
@@ -381,18 +416,10 @@ internal sealed class FloatingChatHost : IDisposable
         return new ChatFloatingStatePayload(
             settings.Placement,
             settings.Danmaku,
-            attached && _layout.Side == AttachedChatSide.Right ? "right" : "left",
-            ResizeEdges(),
+            _side,
+            _resizeEdges,
             _folded,
-            _relocating,
             attached ? _mainWindow.AlwaysOnTop : (_window?.AlwaysOnTop ?? false));
-    }
-
-    private string[] ResizeEdges()
-    {
-        return IsAttached
-            ? FloatingChatPlacement.AttachedResizeEdges(_layout)
-            : FloatingChatPlacement.AllResizeEdges;
     }
 
     private void EmitState()
@@ -421,7 +448,6 @@ internal sealed class FloatingChatHost : IDisposable
         // A renderer that is not mounted has no content to fold.
         if (!_ready || !window.Visible)
         {
-            _relocating = false;
             window.Hide();
             return;
         }
@@ -433,35 +459,54 @@ internal sealed class FloatingChatHost : IDisposable
     private void OnContentHidden(FloatingChatWindow window)
     {
         _settleDeadline = null;
-        // A fold wins over a relocation, because the next open places the chat anyway.
         // An unfold that overtook the animation leaves the window shown.
         if (_folded)
         {
-            _relocating = false;
             window.Hide();
-            return;
-        }
-
-        if (_relocating)
-        {
-            FinishRelocation(window);
         }
     }
 
     private void ApplyPlacementTo(FloatingChatWindow window)
     {
-        _slide = null;
         if (IsAttached)
         {
             var main = MainRect();
-            _layout = FloatingChatPlacement.ChooseAttachedLayout(
-                main,
-                _size,
-                WorkAreaOf(main),
-                AttachedChatLayout.Preferred,
-                ReturnMargin(window));
-            MoveToLayout(window);
+            _attachedOffset ??= FloatingChatPlacement.DefaultAttachedOffset(main.Size, _size);
+            _offset = RestingOffset(main);
+            PlaceAt(window, main.Position + _offset.Value);
             LinkToMain(window);
+            _lastMainRect = main;
+            _lastMainVisible = _mainWindow.Visible;
+            _lastMainPinned = _mainWindow.AlwaysOnTop;
+            SettleSide(main, window.Position, attached: true);
+        }
+        else
+        {
+            window.Transient = false;
+            window.AlwaysOnTop = _preferences.Current.Pinned;
+            _freePosition = window.Position;
+            SettleSide(MainRect(), window.Position, attached: false);
+        }
+
+        EmitState();
+    }
+
+    /// <summary>Saves whether the chat is attached. Only the magnet changes it.</summary>
+    private void SavePlacement(string placement)
+    {
+        if (_preferences.Current.Placement != placement)
+        {
+            _preferences.Save(_preferences.Current with { Placement = placement });
+        }
+    }
+
+    /// <summary>Links the chat to the main window while it is attached, and takes the pin of its placement.</summary>
+    private void LinkPlacement(FloatingChatWindow window)
+    {
+        if (IsAttached)
+        {
+            LinkToMain(window);
+            var main = MainRect();
             _lastMainRect = main;
             _lastMainVisible = _mainWindow.Visible;
             _lastMainPinned = _mainWindow.AlwaysOnTop;
@@ -525,102 +570,262 @@ internal sealed class FloatingChatHost : IDisposable
             _lastMainRect = main;
             OnMainMoved(window, main);
         }
+    }
 
-        if (_slide is { } slide)
+    /// <summary>Watches a free chat's main window: once it rests near the chat, the chat attaches.</summary>
+    private void TrackMainRest(FloatingChatWindow window, ulong now)
+    {
+        var main = MainRect();
+        if (main != _restMainRect)
         {
-            var progress = Math.Min(1.0, (now - slide.StartedAt) / (double)SlideMilliseconds);
-            // outCubic, as the Electron slide uses.
-            var eased = 1.0 - Math.Pow(1.0 - progress, 3);
-            var offset = new Vector2I(
-                Mathf.RoundToInt(slide.From.X + ((slide.To.X - slide.From.X) * eased)),
-                Mathf.RoundToInt(slide.From.Y + ((slide.To.Y - slide.From.Y) * eased)));
-            PlaceAt(window, main.Position + offset);
-            if (progress >= 1.0)
-            {
-                _slide = null;
-            }
+            _restMainRect = main;
+            _mainChangedAt = now;
+            _attachAttempted = false;
+        }
+
+        if (!_attachAttempted && now >= _mainChangedAt + AttachRestMilliseconds)
+        {
+            _attachAttempted = true;
+            AttachNearMain(window);
         }
     }
 
     private void OnMainMoved(FloatingChatWindow window, Rect2I main)
     {
-        if (_relocating)
+        if (_move is not null)
         {
             return;
         }
 
-        var next = FloatingChatPlacement.ChooseAttachedLayout(
+        _attachedOffset ??= FloatingChatPlacement.DefaultAttachedOffset(main.Size, _size);
+        var next = FloatingChatPlacement.FollowingOffset(
             main,
             _size,
             WorkAreaOf(main),
-            _layout,
-            ReturnMargin(window));
-        var sideChanged = next.Side != _layout.Side;
-        var anchorChanged = next.Anchor != _layout.Anchor;
-
-        // A hidden chat has nothing to animate.
-        if (!window.Visible || _folded)
-        {
-            _slide = null;
-            _layout = next;
-            MoveToLayout(window);
-            if (sideChanged || anchorChanged)
-            {
-                EmitState();
-            }
-
-            return;
-        }
-
-        if (sideChanged)
-        {
-            // The layout changes in FinishRelocation. Until then the renderer folds toward the
-            // character on the old side.
-            _slide = null;
-            _relocating = true;
-            _settleDeadline = Time.GetTicksMsec() + SettleTimeoutMilliseconds;
-            EmitState();
-            return;
-        }
-
-        if (anchorChanged)
-        {
-            var from = window.Position - main.Position;
-            _layout = next;
-            var to = FloatingChatPlacement.AttachedOffset(main, _size, WorkAreaOf(main), _layout);
-            _slide = new Slide(from, to, Time.GetTicksMsec());
-            // The chat resizes from the edges away from the new anchor.
-            EmitState();
-            return;
-        }
-
-        // A running slide places the chat on every frame.
-        if (_slide is null)
-        {
-            MoveToLayout(window);
-        }
+            _attachedOffset.Value,
+            _offset ?? _attachedOffset.Value);
+        _offset = next ?? RestingOffset(main);
+        PlaceAt(window, main.Position + _offset.Value);
+        SettleSide(main, window.Position, attached: true);
     }
 
-    private void FinishRelocation(FloatingChatWindow window)
+    /// <summary>Attaches a `free` chat that the main window came near to.</summary>
+    private void AttachNearMain(FloatingChatWindow window)
     {
-        _relocating = false;
+        if (_move is not null || _folded || IsAttached || !window.Visible || !_mainWindow.Visible)
+        {
+            return;
+        }
+
         var main = MainRect();
-        // The main window can move on while the content folds.
-        _layout = FloatingChatPlacement.ChooseAttachedLayout(
+        var contact = FloatingChatMagnet.NearestChatContact(
+            FloatingChatMagnet.RectOf(new Rect2I(window.Position, _size)),
+            FloatingChatMagnet.RectOf(main),
+            FloatingChatMagnet.RectOf(WorkAreaOf(main)));
+        if (contact is not { } near || near.Distance > FloatingChatMagnet.Reach)
+        {
+            return;
+        }
+
+        var nearPosition = FloatingChatMagnet.WholePosition(near.X, near.Y);
+        _attachedOffset = nearPosition - main.Position;
+        _offset = _attachedOffset;
+        // Both windows hear of the free chat first, so they show how it attaches.
+        _attaching = true;
+        EmitMagnet(new Rect2I(window.Position, _size), tension: 0, pressure: 0);
+        SavePlacement(ChatWindowPreferences.AttachedPlacement);
+        LinkPlacement(window);
+        PlaceAt(window, nearPosition);
+        _attaching = false;
+        EmitMagnet(new Rect2I(window.Position, _size), tension: 0, pressure: 0);
+        SettleSide(main, window.Position, attached: true);
+        PersistNow();
+    }
+
+    /// <summary>Where an attached chat stays once the main window rests. It is always inside the work area.</summary>
+    private Vector2I RestingOffset(Rect2I main)
+    {
+        _attachedOffset ??= FloatingChatPlacement.DefaultAttachedOffset(main.Size, _size);
+        var following = FloatingChatPlacement.FollowingOffset(
             main,
             _size,
             WorkAreaOf(main),
-            _layout,
-            ReturnMargin(window));
-        MoveToLayout(window);
-        EmitState();
+            _attachedOffset.Value,
+            _offset ?? _attachedOffset.Value);
+        if (following is { } offset)
+        {
+            return offset;
+        }
+
+        var position = new Rect2I(main.Position + _attachedOffset.Value, _size);
+        var inside = FloatingChatMagnet.NearestChatContact(
+            FloatingChatMagnet.RectOf(position),
+            FloatingChatMagnet.RectOf(main),
+            FloatingChatMagnet.RectOf(WorkAreaOf(main)));
+        var kept = inside is { } contact
+            ? FloatingChatMagnet.WholePosition(contact.X, contact.Y)
+            : FloatingChatPlacement.KeepOnDisplay(position, Displays()).Position;
+        return kept - main.Position;
     }
 
-    private void MoveToLayout(FloatingChatWindow window)
+    /// <summary>Puts `attachedOffset` back on the edge of the main window, after one of the two windows changed its size.</summary>
+    private void AttachAt(Rect2I main, Vector2I position)
+    {
+        var contact = FloatingChatMagnet.NearestChatContact(
+            FloatingChatMagnet.RectOf(new Rect2I(position, _size)),
+            FloatingChatMagnet.RectOf(main),
+            Everywhere);
+        var placed = contact is { } near
+            ? FloatingChatMagnet.WholePosition(near.X, near.Y)
+            : position;
+        _attachedOffset = placed - main.Position;
+        _offset = null;
+    }
+
+    /// <summary>
+    /// Where the chat is meant to be now. It also updates what depends on the place: the side of
+    /// the column and the edges that resize the chat.
+    /// </summary>
+    private (Vector2I Position, double Tension, double Pressure) Place(FloatingChatWindow window)
     {
         var main = MainRect();
-        var offset = FloatingChatPlacement.AttachedOffset(main, _size, WorkAreaOf(main), _layout);
-        PlaceAt(window, main.Position + offset);
+        if (!IsAttached)
+        {
+            SettleSide(main, _freePosition, attached: false);
+            return (_freePosition, 0, 0);
+        }
+
+        if (_move is null)
+        {
+            _offset ??= RestingOffset(main);
+            var restingPosition = main.Position + _offset.Value;
+            SettleSide(main, restingPosition, attached: true);
+            return (restingPosition, 0, 0);
+        }
+
+        var hand = _move.Hand;
+        var contact = FloatingChatMagnet.NearestChatContact(
+            FloatingChatMagnet.RectOf(new Rect2I(hand, _size)),
+            FloatingChatMagnet.RectOf(main),
+            FloatingChatMagnet.RectOf(WorkAreaOf(main)));
+        if (contact is null)
+        {
+            var kept = FloatingChatPlacement.KeepOnDisplay(new Rect2I(hand, _size), Displays());
+            SettleSide(main, kept.Position, attached: true);
+            return (kept.Position, 0, 0);
+        }
+
+        var near = contact.Value;
+        _offset = FloatingChatMagnet.WholePosition(near.X, near.Y) - main.Position;
+        var pull = FloatingChatMagnet.PullOnChat(near);
+        var position = FloatingChatMagnet.WholePosition(
+            near.X + near.Normal.X * pull.Shift,
+            near.Y + near.Normal.Y * pull.Shift);
+        SettleSide(main, position, attached: true);
+        return (position, pull.Tension, pull.Pressure);
+    }
+
+    /// <summary>Moves the window to its place and reports the magnet.</summary>
+    private void Settle(FloatingChatWindow window)
+    {
+        var (position, tension, pressure) = Place(window);
+        PlaceAt(window, position);
+        EmitMagnet(new Rect2I(window.Position, _size), tension, pressure);
+    }
+
+    private void SettleSide(Rect2I main, Vector2I chatPosition, bool attached)
+    {
+        string nextSide = _side;
+        string[] nextEdges;
+        if (attached)
+        {
+            var chatRect = FloatingChatMagnet.RectOf(new Rect2I(chatPosition, _size));
+            var mainRect = FloatingChatMagnet.RectOf(main);
+            var contact = FloatingChatMagnet.NearestChatContact(chatRect, mainRect, Everywhere);
+            nextEdges = contact is { } near
+                ? FloatingChatMagnet.AttachedResizeEdges(near.Normal)
+                : FloatingChatPlacement.AllResizeEdges;
+            nextSide = FloatingChatMagnet.ChatSideOf(chatRect, mainRect, _side);
+        }
+        else
+        {
+            nextEdges = FloatingChatPlacement.AllResizeEdges;
+        }
+
+        var changed = nextSide != _side || !nextEdges.SequenceEqual(_resizeEdges);
+        _side = nextSide;
+        _resizeEdges = nextEdges;
+        if (changed)
+        {
+            EmitState();
+        }
+    }
+
+    private void EmitMagnet(Rect2I bounds, double tension, double pressure)
+    {
+        if (_move is null && !_attaching)
+        {
+            ClearMagnet();
+            return;
+        }
+
+        var main = MainRect();
+        _magnetShown = true;
+        var attached = IsAttached;
+        var chatRect = FloatingChatMagnet.RectOf(bounds);
+        var mainRect = FloatingChatMagnet.RectOf(main);
+        var contact = FloatingChatMagnet.NearestChatContact(
+            chatRect,
+            mainRect,
+            FloatingChatMagnet.RectOf(WorkAreaOf(main)));
+        var chat = new ChatMagnetRectPayload(
+            bounds.Position.X - main.Position.X,
+            bounds.Position.Y - main.Position.Y,
+            bounds.Size.X,
+            bounds.Size.Y);
+        // The message feed fills the whole window, and it has no column.
+        var feed = _preferences.Current.Danmaku;
+        var relative = FloatingChatMagnet.RectOf(new Rect2I(
+            bounds.Position.X - main.Position.X,
+            bounds.Position.Y - main.Position.Y,
+            bounds.Size.X,
+            bounds.Size.Y));
+        var panelRect = feed ? relative : FloatingChatMagnet.ChatPanelOf(relative, _side);
+        var columnRect = feed ? (MagnetRect?)null : FloatingChatMagnet.ChatColumnOf(relative, _side);
+        var state = new ChatMagnetStatePayload(
+            attached,
+            attached ? 1 : FloatingChatMagnet.Closeness(contact?.Distance),
+            tension,
+            pressure,
+            new ChatMagnetSizePayload(main.Size.X, main.Size.Y),
+            chat,
+            new ChatMagnetRectPayload(panelRect.X, panelRect.Y, panelRect.Width, panelRect.Height),
+            columnRect is { } column
+                ? new ChatMagnetRectPayload(column.X, column.Y, column.Width, column.Height)
+                : null);
+        if (_window is { } window && _ready)
+        {
+            window.Context.Emit(ChatWindowContracts.ChatMagnetChanged, state);
+        }
+
+        _onMagnetChanged?.Invoke(state);
+    }
+
+    /** Tells both windows that the magnet shows no longer. */
+    private void ClearMagnet()
+    {
+        if (!_magnetShown)
+        {
+            return;
+        }
+
+        _magnetShown = false;
+        if (_window is { } window && _ready)
+        {
+            window.Context.Emit(ChatWindowContracts.ChatMagnetChanged, null);
+        }
+
+        _onMagnetChanged?.Invoke(null);
     }
 
     private static void PlaceAt(Window window, Vector2I position)
@@ -629,6 +834,85 @@ internal sealed class FloatingChatHost : IDisposable
         {
             window.Position = position;
         }
+    }
+
+    /// <summary>A step of a drag by the grip: the magnet attaches the chat, resists the hand, or tears off.</summary>
+    private void MoveTo(FloatingChatWindow window, ChatFloatingMoveToPayload payload)
+    {
+        var pointer = new Vector2I(payload.X, payload.Y);
+        var placed = FloatingChatPlacement.KeepOnDisplay(new Rect2I(pointer, _size), Displays());
+        _move ??= new ChatMove(pointer, Vector2I.Zero, attaches: true);
+        var hand = pointer + _move.Offset;
+        _move.Hand = hand;
+        var main = MainRect();
+
+        if (IsAttached)
+        {
+            var contact = FloatingChatMagnet.NearestChatContact(
+                FloatingChatMagnet.RectOf(new Rect2I(hand, _size)),
+                FloatingChatMagnet.RectOf(main),
+                FloatingChatMagnet.RectOf(WorkAreaOf(main)));
+            var pull = contact is { } contactNear ? FloatingChatMagnet.PullOnChat(contactNear) : (ChatPull?)null;
+            if (contact is null || pull is { Torn: true })
+            {
+                // Both windows hear of the step that tears first, so they know if it pulled or pushed.
+                if (pull is { } torn)
+                {
+                    EmitMagnet(new Rect2I(window.Position, _size), torn.Tension, torn.Pressure);
+                }
+
+                _move.Attaches = false;
+                _move.Offset = Vector2I.Zero;
+                _freePosition = placed.Position;
+                SavePlacement(ChatWindowPreferences.FreePlacement);
+                LinkPlacement(window);
+                Settle(window);
+                return;
+            }
+
+            _attachedOffset = FloatingChatMagnet.WholePosition(contact.Value.X, contact.Value.Y) - main.Position;
+            Settle(window);
+            return;
+        }
+
+        _freePosition = placed.Position;
+        ChatContactPoint? nearContact = _mainWindow.Visible
+            ? FloatingChatMagnet.NearestChatContact(
+                FloatingChatMagnet.RectOf(placed),
+                FloatingChatMagnet.RectOf(main),
+                FloatingChatMagnet.RectOf(WorkAreaOf(main)))
+            : null;
+        if (nearContact is { } far && far.Distance > FloatingChatMagnet.Reach)
+        {
+            _move.Attaches = true;
+        }
+
+        if (nearContact is { } near && near.Distance <= FloatingChatMagnet.Reach && _move.Attaches)
+        {
+            _move.Offset = placed.Position - pointer;
+            _move.Hand = placed.Position;
+            _attachedOffset = FloatingChatMagnet.WholePosition(near.X, near.Y) - main.Position;
+            SavePlacement(ChatWindowPreferences.AttachedPlacement);
+            LinkPlacement(window);
+            Settle(window);
+            return;
+        }
+
+        Settle(window);
+    }
+
+    /// <summary>The hand let go. An attached chat that it pulled goes back to its place.</summary>
+    private void MoveEnd(FloatingChatWindow window)
+    {
+        if (_move is null)
+        {
+            return;
+        }
+
+        _move = null;
+        _offset = null;
+        Settle(window);
+        PersistNow();
     }
 
     private void MoveBy(FloatingChatWindow window, ChatFloatingMoveByPayload payload)
@@ -646,6 +930,7 @@ internal sealed class FloatingChatHost : IDisposable
             Displays());
         _size = kept.Size;
         window.Size = kept.Size;
+        _freePosition = kept.Position;
         PlaceAt(window, kept.Position);
         SchedulePersist(Time.GetTicksMsec());
     }
@@ -653,14 +938,11 @@ internal sealed class FloatingChatHost : IDisposable
     private void ResizeBy(FloatingChatWindow window, ChatFloatingResizeByPayload payload)
     {
         // An edge that the chat shares with the main window stays in place.
-        if (!ResizeEdges().Contains(payload.Direction))
+        if (!_resizeEdges.Contains(payload.Direction))
         {
             return;
         }
 
-        // The layout stays during a resize, so the chat never jumps to the other side under the
-        // cursor.
-        _slide = null;
         var scale = DesktopWindowSizing.GetDisplayScale(window);
         var resized = FloatingChatPlacement.ResizeByDelta(
             new Rect2I(window.Position, _size),
@@ -673,9 +955,11 @@ internal sealed class FloatingChatHost : IDisposable
         _size = kept.Size;
         window.Size = kept.Size;
         PlaceAt(window, kept.Position);
+        _freePosition = kept.Position;
         if (IsAttached)
         {
-            MoveToLayout(window);
+            AttachAt(MainRect(), kept.Position);
+            Settle(window);
         }
 
         SchedulePersist(Time.GetTicksMsec());
@@ -696,14 +980,18 @@ internal sealed class FloatingChatHost : IDisposable
 
         var scale = DesktopWindowSizing.GetDisplayScale(window);
         var settings = _preferences.Current;
-        // An attached chat takes its position from the main window, so only a free chat saves one.
+        // An attached chat keeps the position of the placement it does not have now.
         var position = IsAttached ? settings.Floating.Position : window.Position;
+        var attachedOffset = IsAttached
+            ? _attachedOffset ?? settings.Floating.AttachedOffset
+            : settings.Floating.AttachedOffset;
         _preferences.Save(settings with
         {
             Floating = new FloatingChatBounds(
                 Mathf.RoundToInt(_size.X / scale),
                 Mathf.RoundToInt(_size.Y / scale),
-                position),
+                position,
+                attachedOffset),
         });
     }
 
@@ -735,11 +1023,6 @@ internal sealed class FloatingChatHost : IDisposable
         return displays;
     }
 
-    private static int ReturnMargin(Window window)
-    {
-        return Mathf.RoundToInt(ReturnMarginLogical * DesktopWindowSizing.GetDisplayScale(window));
-    }
-
     private static Vector2I ToNative(Vector2I logical, float scale)
     {
         return new Vector2I(
@@ -747,9 +1030,19 @@ internal sealed class FloatingChatHost : IDisposable
             Mathf.RoundToInt(logical.Y * scale));
     }
 
-    /// <summary>
-    /// An anchor change in progress: the offset from the main window origin at the start and at the
-    /// end.
-    /// </summary>
-    private sealed record Slide(Vector2I From, Vector2I To, ulong StartedAt);
+    /// <summary>A move of the chat by its grip.</summary>
+    private sealed class ChatMove(Vector2I hand, Vector2I offset, bool attaches)
+    {
+        /// <summary>Where the hand puts the chat, before the magnet moves it.</summary>
+        public Vector2I Hand = hand;
+
+        /// <summary>From the pointer to <see cref="Hand"/>. A screen edge stops a free chat while the pointer goes on.</summary>
+        public Vector2I Offset = offset;
+
+        /// <summary>
+        /// False after the hand pulled the chat off, until the chat has left the reach of the
+        /// magnet. Without it, a chat that a screen edge keeps near would attach again at once.
+        /// </summary>
+        public bool Attaches = attaches;
+    }
 }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-vue'
 import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import ChatHistory from './history.vue'
 
@@ -746,17 +747,69 @@ describe('chat history', () => {
       global: { plugins: [createEnglishI18n()] },
     })
 
+    // An error without an origin tag keeps a short summary of its own text.
     await vi.waitFor(() => expect(screen.container.textContent).toContain('Remote sent 400 response'))
-    expect(screen.container.textContent).toContain('Remote sent 400 response')
     expect(screen.container.textContent).not.toContain('Invalid schema for configure_wake_words')
 
-    const disclosure = screen.getByRole('button', { name: 'Show details' })
+    const disclosure = screen.getByRole('button', { name: 'Details' })
     await expect.element(disclosure).toHaveAttribute('aria-expanded', 'false')
     await disclosure.click()
-    await expect.element(screen.getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
+    await expect.element(screen.getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true')
 
-    expect(screen.container.textContent).toContain('Invalid schema for configure_wake_words')
     expect(screen.container.querySelector('pre')?.textContent).toBe(content)
+  })
+
+  it('explains a tagged failure from its origin, not its text, and keeps the raw text in its details', async () => {
+    const content = 'Remote sent 413 response: {"error":"PAYLOAD_TOO_LARGE","message":"Payload Too Large"}'
+    const screen = await render(ChatHistory, {
+      props: {
+        messages: [{ role: 'user', content: 'Open the browser' }, { role: 'error', content, failure: { origin: 'upstream', status: 413 } }],
+        style: 'height: 480px; width: 480px; overflow-y: auto;',
+      },
+      global: { plugins: [createEnglishI18n()] },
+    })
+
+    await vi.waitFor(() => expect(screen.container.textContent).toContain('This message is too large to send'))
+    expect(screen.container.textContent).not.toContain('PAYLOAD_TOO_LARGE')
+
+    await screen.getByRole('button', { name: 'Details' }).click()
+    await vi.waitFor(() => expect(screen.container.querySelector('pre')?.textContent).toBe(content))
+  })
+
+  // Dahlia has no Flux subscription page: an out-of-credit failure shows its plain-words title, and no link.
+  it('shows the out-of-credit title without a subscription link', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)*', component: { render: () => null } }] })
+    const screen = await render(ChatHistory, {
+      props: {
+        messages: [{ role: 'user', content: 'hello' }, { role: 'error', content: 'Remote sent 402 response: {"error":"PAYMENT_REQUIRED","message":"Insufficient flux"}', failure: { origin: 'upstream', status: 402, official: true } }],
+        style: 'height: 480px; width: 480px; overflow-y: auto;',
+      },
+      global: { plugins: [createEnglishI18n(), router] },
+    })
+
+    await expect.element(screen.getByText('Out of Flux for this request')).toBeVisible()
+    expect(screen.container.textContent).not.toContain('Open Subscription')
+  })
+
+  // Dahlia has no sign-in: a refused key goes to the provider settings, whether the service answered as official or not.
+  it('offers the provider settings for a refused key', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)*', component: { render: () => null } }] })
+    const screen = await render(ChatHistory, {
+      props: {
+        messages: [
+          { role: 'user', content: 'hello' },
+          { role: 'error', content: 'Remote sent 401 response: {}', failure: { origin: 'upstream', status: 401, official: true } },
+          { role: 'user', content: 'hello again' },
+          { role: 'error', content: 'Remote sent 401 response: {}', failure: { origin: 'upstream', status: 401 } },
+        ],
+        style: 'height: 640px; width: 480px; overflow-y: auto;',
+      },
+      global: { plugins: [createEnglishI18n(), router] },
+    })
+
+    await vi.waitFor(() => expect(screen.container.querySelectorAll('a[href="/settings/providers"]')).toHaveLength(2))
+    const actions = [...screen.container.querySelectorAll('button, a')].map(element => element.textContent?.trim())
+    expect(actions).not.toContain('Sign in')
   })
 
   it('emits retry-message for an error after partial assistant output', async () => {

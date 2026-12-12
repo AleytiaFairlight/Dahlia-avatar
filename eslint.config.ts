@@ -39,6 +39,8 @@ export default defineConfig({
     'packages/stage-ui/src/workers/vad/dahlia-assets/**',
     'docs/superpowers/**',
     '.github/**',
+    '.jj/**',
+    'CLAUDE.md', // Skip the symbolic link
   ],
 }, {
   name: 'airi/slop',

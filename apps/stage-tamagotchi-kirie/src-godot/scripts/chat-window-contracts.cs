@@ -8,14 +8,12 @@ using GdKirie.EventaAdapter;
 /// </summary>
 internal sealed record ChatWindowPreferencesPayload(
     string Mode,
-    string Placement,
     bool Danmaku,
     bool Pinned);
 
 /// <summary>The chat choices that a control changes. A missing value keeps the saved one.</summary>
 internal sealed record ChatWindowPreferencesChangePayload(
     string? Mode,
-    string? Placement,
     bool? Danmaku,
     bool? Pinned);
 
@@ -31,8 +29,6 @@ internal sealed record ChatButtonStatePayload(string Mode, bool FloatingShown);
 /// on.</param>
 /// <param name="Folded">The chat button folded the chat. The renderer hides the content and then
 /// reports it.</param>
-/// <param name="Relocating">An attached chat moves to the other side of the main window while its
-/// content is hidden.</param>
 /// <param name="Pinned">The chat stays above other windows. The renderer passes clicks through only
 /// while it does.</param>
 internal sealed record ChatFloatingStatePayload(
@@ -41,8 +37,35 @@ internal sealed record ChatFloatingStatePayload(
     string Side,
     string[] ResizeEdges,
     bool Folded,
-    bool Relocating,
     bool Pinned);
+
+/// <summary>
+/// Where the floating chat's drag handle puts it, in native screen pixels,
+/// before the magnet and the screen edges move it. The first call starts a
+/// drag; <see cref="ChatWindowContracts.FloatingMoveEnd"/> ends it.
+/// </summary>
+internal sealed record ChatFloatingMoveToPayload(int X, int Y);
+
+/// <summary>A size in screen pixels, for the magnet state.</summary>
+internal sealed record ChatMagnetSizePayload(double Width, double Height);
+
+/// <summary>A rectangle in screen pixels, relative to the main window where the magnet says so.</summary>
+internal sealed record ChatMagnetRectPayload(double X, double Y, double Width, double Height);
+
+/// <summary>
+/// The magnet between the floating chat and the main window, while a drag
+/// moves the chat or the chat attaches. Both windows draw their part of it.
+/// Mirrors <c>ChatMagnetState</c>; a null payload ends the magnet.
+/// </summary>
+internal sealed record ChatMagnetStatePayload(
+    bool Attached,
+    double Closeness,
+    double Tension,
+    double Pressure,
+    ChatMagnetSizePayload Main,
+    ChatMagnetRectPayload Chat,
+    ChatMagnetRectPayload Panel,
+    ChatMagnetRectPayload? Column);
 
 /// <summary>A move of the floating chat from the keyboard, in logical pixels.</summary>
 internal sealed record ChatFloatingMoveByPayload(int DeltaX, int DeltaY);
@@ -100,6 +123,17 @@ internal static class ChatWindowContracts
     public static readonly InvokeEventDefinition<EmptyPayload, ChatFloatingResizeByPayload>
         FloatingResizeBy = new("eventa:invoke:electron:windows:chat-floating:resize-by");
 
+    public static readonly InvokeEventDefinition<EmptyPayload, ChatFloatingMoveToPayload>
+        FloatingMoveTo = new("eventa:invoke:electron:windows:chat-floating:move-to");
+
+    /// <summary>The hand let go of the drag handle. An attached chat that it pulled goes back to its place.</summary>
+    public static readonly InvokeEventDefinition<EmptyPayload, EmptyPayload> FloatingMoveEnd =
+        new("eventa:invoke:electron:windows:chat-floating:move-end");
+
+    /// <summary>Tells the main window and the chat about the magnet. A null payload ends it.</summary>
+    public static readonly EventDefinition<ChatMagnetStatePayload?> ChatMagnetChanged =
+        new("eventa:event:electron:windows:chat-floating:magnet-changed");
+
     /// <summary>The host asks the chat window that a mode switch closes for its draft.</summary>
     public static readonly InvokeEventDefinition<ChatDraftPayload, EmptyPayload> CollectDraft =
         new("eventa:invoke:electron:windows:chat:collect-draft");
@@ -134,6 +168,9 @@ internal static class ChatWindowContracts
             .RegisterInvoke(FloatingFold, empty, empty)
             .RegisterInvoke(FloatingMoveBy, empty, json.ChatFloatingMoveByPayload)
             .RegisterInvoke(FloatingResizeBy, empty, json.ChatFloatingResizeByPayload)
+            .RegisterInvoke(FloatingMoveTo, empty, json.ChatFloatingMoveToPayload)
+            .RegisterInvoke(FloatingMoveEnd, empty, empty)
+            .RegisterEvent(ChatMagnetChanged, json.ChatMagnetStatePayload)
             .RegisterInvoke(CollectDraft, json.ChatDraftPayload, empty)
             .RegisterInvoke(TakeDraft, json.ChatDraftPayload, empty)
             .RegisterEvent(DraftOffered, empty)
@@ -146,6 +183,10 @@ internal static class ChatWindowContracts
 [JsonSerializable(typeof(ChatWindowPreferencesChangePayload))]
 [JsonSerializable(typeof(ChatButtonStatePayload))]
 [JsonSerializable(typeof(ChatFloatingStatePayload))]
+[JsonSerializable(typeof(ChatFloatingMoveToPayload))]
+[JsonSerializable(typeof(ChatMagnetSizePayload))]
+[JsonSerializable(typeof(ChatMagnetRectPayload))]
+[JsonSerializable(typeof(ChatMagnetStatePayload))]
 [JsonSerializable(typeof(ChatFloatingMoveByPayload))]
 [JsonSerializable(typeof(ChatFloatingResizeByPayload))]
 [JsonSerializable(typeof(ChatDraftPayload))]

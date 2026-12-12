@@ -9,6 +9,7 @@
 // This file is Dahlia's (tray/StatusTab.vue has no upstream counterpart wired to these sources).
 
 <script setup lang="ts">
+import { chatSessionsRepo } from '@proj-airi/stage-ui/database/repos/chat-sessions.repo'
 import { useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useChatStreamStore } from '@proj-airi/stage-ui/stores/chat/stream-store'
@@ -20,8 +21,6 @@ import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage
 import { onClickOutside, useIntervalFn, useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, useTemplateRef, watch } from 'vue'
-
-import { chatSessionsRepo } from '@proj-airi/stage-ui/database/repos/chat-sessions.repo'
 
 const consciousnessStore = useConsciousnessStore()
 const chatSessionStore = useChatSessionStore()
@@ -67,7 +66,13 @@ function messageTokens(content: unknown): number {
     return estimateTokens(content)
   if (Array.isArray(content)) {
     const textOnly = content
-      .map((part: any) => (typeof part === 'string' ? part : part?.text || ''))
+      .map((part: unknown) => {
+        if (typeof part === 'string')
+          return part
+        if (typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string')
+          return part.text
+        return ''
+      })
       .join('')
     return estimateTokens(textOnly)
   }
@@ -81,6 +86,25 @@ interface DahliaPcLoad {
   memory?: number
   gpu?: number
 }
+interface DahliaIpcRenderer {
+  invoke: (...args: [channel: string, ...args: unknown[]]) => Promise<unknown>
+}
+interface DahliaElectronApi {
+  ipcRenderer?: DahliaIpcRenderer
+}
+interface DahliaElectronWindow {
+  electron?: DahliaElectronApi
+}
+interface DahliaPcStateResponse {
+  cpu?: unknown
+  memory?: unknown
+  gpu?: unknown
+}
+interface PerformanceWithMemory extends Performance {
+  memory?: {
+    usedJSHeapSize?: number
+  }
+}
 const pcLoad = ref<DahliaPcLoad>({})
 function loadPercent(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value)
@@ -89,10 +113,11 @@ function loadPercent(value: unknown): number | undefined {
 }
 async function updatePcLoad() {
   try {
-    const invoke = (window as any)?.electron?.ipcRenderer?.invoke
+    const electronWindow = window as unknown as DahliaElectronWindow | undefined
+    const invoke = electronWindow?.electron?.ipcRenderer?.invoke
     if (typeof invoke !== 'function')
       return
-    const state = await invoke.call((window as any).electron.ipcRenderer, 'dahlia:pc-state')
+    const state = await invoke.call(electronWindow?.electron?.ipcRenderer, 'dahlia:pc-state') as DahliaPcStateResponse | null | undefined
     if (state && typeof state === 'object') {
       pcLoad.value = {
         cpu: loadPercent(state.cpu),
@@ -109,8 +134,11 @@ async function updatePcLoad() {
 // RAM & GPU Metrics
 const appRamMb = ref(0)
 function updateRam() {
-  if (typeof window !== 'undefined' && (window.performance as any)?.memory?.usedJSHeapSize) {
-    appRamMb.value = Math.round((window.performance as any).memory.usedJSHeapSize / (1024 * 1024))
+  const usedHeap = typeof window === 'undefined'
+    ? undefined
+    : (window.performance as PerformanceWithMemory | undefined)?.memory?.usedJSHeapSize
+  if (typeof usedHeap === 'number') {
+    appRamMb.value = Math.round(usedHeap / (1024 * 1024))
   }
   else {
     appRamMb.value = 148
@@ -284,8 +312,8 @@ function selectModel(modelId: string) {
 
 // Context Usage calculation
 const sessionTokens = computed(() => {
-  return (messages.value || []).reduce((sum, msg: any) => {
-    return sum + messageTokens(msg?.content)
+  return (messages.value || []).reduce((sum, msg) => {
+    return sum + messageTokens(msg.content)
   }, 0)
 })
 
@@ -376,10 +404,10 @@ async function calculateRangeTokens() {
         if (!session?.messages || !Array.isArray(session.messages))
           continue
         for (const msg of session.messages) {
-          const msgTime = (msg as any)?.createdAt || (session.meta as any)?.createdAt
+          const msgTime = msg.createdAt || session.meta.createdAt
           if (!msgTime || msgTime < startLimit || msgTime > endLimit)
             continue
-          total += messageTokens((msg as any)?.content)
+          total += messageTokens(msg.content)
         }
       }
     }

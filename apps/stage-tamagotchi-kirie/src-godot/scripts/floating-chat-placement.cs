@@ -1,29 +1,5 @@
 using Godot;
 
-/// <summary>The edge of the main window that an attached floating chat touches.</summary>
-internal enum AttachedChatSide
-{
-    Left,
-    Right,
-}
-
-/// <summary>
-/// The edge of the main window that an attached floating chat lines up with. `Bottom` lets the chat
-/// grow up beside the character. `Top` is for a main window near the top of the work area.
-/// </summary>
-internal enum AttachedChatAnchor
-{
-    Bottom,
-    Top,
-}
-
-/// <summary>Where an attached floating chat sits against the main window.</summary>
-internal readonly record struct AttachedChatLayout(AttachedChatSide Side, AttachedChatAnchor Anchor)
-{
-    public static AttachedChatLayout Preferred { get; } =
-        new(AttachedChatSide.Left, AttachedChatAnchor.Bottom);
-}
-
 /// <summary>
 /// A display. Its full bounds identify it, and its work area leaves out the system UI.
 /// </summary>
@@ -31,7 +7,9 @@ internal readonly record struct DisplayArea(Rect2I Bounds, Rect2I WorkArea);
 
 /// <summary>
 /// The geometry of the floating chat window, in native window pixels.
-/// It matches `apps/stage-tamagotchi/src/main/windows/chat/floating-placement.ts`.
+/// It matches `apps/stage-tamagotchi/src/main/windows/chat/floating-placement.ts`:
+/// the chat attaches by an offset the user chose, and following the main
+/// window keeps that offset while it fits instead of re-choosing a side.
 /// </summary>
 internal static class FloatingChatPlacement
 {
@@ -39,74 +17,125 @@ internal static class FloatingChatPlacement
     public static readonly string[] AllResizeEdges = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
     /// <summary>
-    /// Chooses the layout of an attached chat for a main window position.
-    /// The current layout stays while it fits, so a drag does not change it without a reason.
-    /// The preferred layout comes back when it fits with <paramref name="returnMargin"/> to spare.
+    /// Room an attached chat needs beyond a fit before it returns to where the user attached it, in
+    /// pixels. Without it, a main window resting on the threshold would move the chat back and
+    /// forth on every small move.
     /// </summary>
-    public static AttachedChatLayout ChooseAttachedLayout(
-        Rect2I main,
-        Vector2I size,
-        Rect2I workArea,
-        AttachedChatLayout current,
-        int returnMargin)
+    private const int ReturnMargin = 24;
+
+    /// <summary>
+    /// Where a chat attaches before the user moves it: on the left of the main window, with the
+    /// bottom edges in line, so the chat grows upward beside the character.
+    /// </summary>
+    public static Vector2I DefaultAttachedOffset(Vector2I mainSize, Vector2I chatSize)
     {
-        var leftRoom = main.Position.X - size.X - workArea.Position.X;
-        var fitsRight = main.End.X + size.X <= workArea.End.X;
-        var side = current.Side;
-        if (current.Side == AttachedChatSide.Left && leftRoom < 0 && fitsRight)
-        {
-            side = AttachedChatSide.Right;
-        }
-        else if (current.Side == AttachedChatSide.Right
-            && (leftRoom >= returnMargin || (!fitsRight && leftRoom >= 0)))
-        {
-            side = AttachedChatSide.Left;
-        }
-
-        var bottomAnchorRoom = main.End.Y - size.Y - workArea.Position.Y;
-        var fitsTopAnchor = main.Position.Y + size.Y <= workArea.End.Y;
-        var anchor = current.Anchor;
-        if (current.Anchor == AttachedChatAnchor.Bottom && bottomAnchorRoom < 0 && fitsTopAnchor)
-        {
-            anchor = AttachedChatAnchor.Top;
-        }
-        else if (current.Anchor == AttachedChatAnchor.Top
-            && (bottomAnchorRoom >= returnMargin || (!fitsTopAnchor && bottomAnchorRoom >= 0)))
-        {
-            anchor = AttachedChatAnchor.Bottom;
-        }
-
-        return new AttachedChatLayout(side, anchor);
+        return new Vector2I(-chatSize.X, mainSize.Y - chatSize.Y);
     }
 
     /// <summary>
-    /// The offset of an attached chat from the main window origin. The offset stays the same while
-    /// the main window moves. A work area that is too small clamps the chat inside it.
+    /// Chooses where an attached chat stays while the main window moves, as an offset from the top
+    /// left corner of the main window. The offset stays the same while it fits. One that stops
+    /// fitting changes once, in preference order: where the user attached it, the mirror image of
+    /// that, the same edge with the chat in line with the main window, the edge across from it,
+    /// and the edges around the corner. A better place takes the chat back once it fits with
+    /// <see cref="ReturnMargin"/> to spare. Null means that the work area has no such place.
     /// </summary>
-    public static Vector2I AttachedOffset(
+    public static Vector2I? FollowingOffset(
         Rect2I main,
-        Vector2I size,
+        Vector2I chatSize,
         Rect2I workArea,
-        AttachedChatLayout layout)
+        Vector2I attached,
+        Vector2I current)
     {
-        var x = layout.Side == AttachedChatSide.Left ? main.Position.X - size.X : main.End.X;
-        var y = layout.Anchor == AttachedChatAnchor.Bottom ? main.End.Y - size.Y : main.Position.Y;
-        return new Vector2I(
-            ClampToRange(x, workArea.Position.X, workArea.End.X - size.X) - main.Position.X,
-            ClampToRange(y, workArea.Position.Y, workArea.End.Y - size.Y) - main.Position.Y);
+        (int Left, int Top, int Right, int Bottom) Room(Vector2I offset) => (
+            main.Position.X + offset.X - workArea.Position.X,
+            main.Position.Y + offset.Y - workArea.Position.Y,
+            workArea.End.X - main.Position.X - offset.X - chatSize.X,
+            workArea.End.Y - main.Position.Y - offset.Y - chatSize.Y);
+        // A place on an arc has fractions. Less than half a pixel outside is inside, because windows take whole pixels.
+        bool Fits(Vector2I offset)
+        {
+            var room = Room(offset);
+            return room.Left > -0.5 && room.Top > -0.5 && room.Right > -0.5 && room.Bottom > -0.5;
+        }
+
+        var back = Room(attached);
+        var mirrored = new Vector2I(main.Size.X - chatSize.X - attached.X, main.Size.Y - chatSize.Y - attached.Y);
+        var aligned = new Vector2I(
+            back.Left < 0 ? 0 : back.Right < 0 ? main.Size.X - chatSize.X : attached.X,
+            back.Top < 0 ? 0 : back.Bottom < 0 ? main.Size.Y - chatSize.Y : attached.Y);
+        var edges = (Left: -chatSize.X, Right: main.Size.X, Top: -chatSize.Y, Bottom: main.Size.Y);
+        // How far the chat reaches past the main window. At a corner it does so along both axes, and the longer one decides.
+        var pastX = Math.Max(main.Size.X - attached.X - chatSize.X, attached.X) - main.Size.X;
+        var pastY = Math.Max(main.Size.Y - attached.Y - chatSize.Y, attached.Y) - main.Size.Y;
+        var onSide = pastX >= pastY;
+        // At a corner the chat is a little past the edges, so a place along an edge takes the edge itself.
+        var (nearX, farX) = attached.X + chatSize.X / 2.0 < main.Size.X / 2.0 ? (edges.Left, edges.Right) : (edges.Right, edges.Left);
+        var (nearY, farY) = attached.Y + chatSize.Y / 2.0 < main.Size.Y / 2.0 ? (edges.Top, edges.Bottom) : (edges.Bottom, edges.Top);
+        static List<Vector2I> NearestFirst(List<Vector2I> places, Vector2I attached)
+        {
+            places.Sort((a, b) => Hypot(a.X - attached.X, a.Y - attached.Y).CompareTo(Hypot(b.X - attached.X, b.Y - attached.Y)));
+            return places;
+        }
+
+        var places = new List<Vector2I>
+        {
+            attached,
+            // The mirror image across the middle of the main window, along the axis that has no room.
+            new(
+                back.Left < 0 || back.Right < 0 ? mirrored.X : attached.X,
+                back.Top < 0 || back.Bottom < 0 ? mirrored.Y : attached.Y),
+        };
+        if (onSide)
+        {
+            places.Add(new Vector2I(nearX, aligned.Y));
+            places.Add(new Vector2I(farX, aligned.Y));
+            places.AddRange(NearestFirst([new Vector2I(aligned.X, edges.Top), new Vector2I(aligned.X, edges.Bottom)], attached));
+        }
+        else
+        {
+            places.Add(new Vector2I(aligned.X, nearY));
+            places.Add(new Vector2I(aligned.X, farY));
+            places.AddRange(NearestFirst([new Vector2I(edges.Left, aligned.Y), new Vector2I(edges.Right, aligned.Y)], attached));
+        }
+
+        // The margin applies to the edge that a place moves toward, not to an edge where the user put the chat.
+        bool FitsWithMargin(Vector2I offset, Vector2I from)
+        {
+            var room = Room(offset);
+            return Fits(offset)
+                && (offset.X >= from.X || room.Left >= ReturnMargin)
+                && (offset.X <= from.X || room.Right >= ReturnMargin)
+                && (offset.Y >= from.Y || room.Top >= ReturnMargin)
+                && (offset.Y <= from.Y || room.Bottom >= ReturnMargin);
+        }
+
+        var rank = places.FindIndex(place => place.X == current.X && place.Y == current.Y);
+        for (var i = 0; i < (rank == -1 ? places.Count : rank); i++)
+        {
+            if (FitsWithMargin(places[i], current))
+            {
+                return places[i];
+            }
+        }
+
+        if (Fits(current))
+        {
+            return current;
+        }
+
+        foreach (var place in places)
+        {
+            if (Fits(place))
+            {
+                return place;
+            }
+        }
+
+        return null;
     }
 
-    /// <summary>
-    /// The edges and the corner of an attached chat that it does not share with the main window. A
-    /// bottom anchored chat grows up, a top anchored one down, and both grow away from the
-    /// character.
-    /// </summary>
-    public static string[] AttachedResizeEdges(AttachedChatLayout layout)
-    {
-        var vertical = layout.Anchor == AttachedChatAnchor.Bottom ? "n" : "s";
-        var horizontal = layout.Side == AttachedChatSide.Left ? "w" : "e";
-        return [vertical, horizontal, vertical + horizontal];
-    }
+    private static double Hypot(double x, double y) => Math.Sqrt(x * x + y * y);
 
     /// <summary>
     /// Bounds that keep the chat whole on one display. The chat has no title bar, so no part of it

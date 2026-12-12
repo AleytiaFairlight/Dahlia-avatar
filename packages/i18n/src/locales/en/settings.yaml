@@ -172,6 +172,62 @@ analytics:
     description: Turn this off to stop sending usage analytics and error reports.
   disabled:
     title: Analytics disabled for this development build
+model-select:
+  panel-callout:
+    support-status-header: We support 3D VRM models
+    support-status: >
+      Click {select-button} to select or import models.
+      Currently only {vrm} (VRM models) is supported.
+  select-model:
+    title: Model Selector
+    button: Select model
+    select: Pick
+    import: Import
+    remove: Remove
+    sync:
+      upload: Upload to cloud
+      delete-cloud: Delete from cloud
+      upload-progress: 'Uploading {percent}%'
+      status:
+        local-only: This device only
+        queued: Waiting to upload
+        uploading: Uploading
+        synced: Synced to cloud
+        cloud-only: In cloud, not downloaded
+        downloading: Downloading
+        failed: Sync failed
+    confirm: Confirm
+    tabs:
+      library: Library
+      explore: Explore
+    search-placeholder: Search models...
+    download-url-placeholder: Paste a direct .vrm file URL...
+    download: Download
+    downloading: Downloading...
+    download-failed: Download failed.
+    download-failed-detail: 'Download failed: {error}'
+    download-invalid-url: 'Enter a valid http(s) URL to a .vrm file.'
+    download-not-vrm-url: 'The URL must point directly to a .vrm file.'
+    sort:
+      name: Name (A-Z)
+      date: Last Added
+    add-local: Add Local
+    import-vrm: VRM (.vrm)
+    import-aria: Import VRM model from file
+    options-aria: Options for Display Models
+    loading: Loading display models...
+    no-results: 'No models match "{query}".'
+    empty: No models yet. Import a VRM file or paste a .vrm download URL above.
+    pick-model: Pick Model
+    rename:
+      title: Rename Model
+      placeholder: Model Name
+      confirm: Rename
+      cancel: Cancel
+  explore:
+    suggest-title: Know more resources?
+    suggest-description: Help the community by suggesting more marketplaces for VRM models!
+    suggest-action: Suggest a Site
 microphone: Microphone
 models: Model
 pages:
@@ -183,12 +239,69 @@ pages:
   data:
     title: Data
     description: Manage stored Dahlia data, exports, and resets
+    migrate:
+      title: Move from another AI app
+      description: Bring chats, memory, and a character from ChatGPT or Claude.
+      unavailable: This feature is not available for your account yet.
+      chats:
+        title: Chats
+        description: Export your data in ChatGPT (Settings, Data controls) or in Claude (Settings, Privacy). Then select the .zip file here. Dahlia imports the text of each chat, and the chats stay on this device.
+        choose: Select export file
+        replace: Select another file
+        reading: Reading the file…
+        summary: '{source} · Chats: {chats} · Messages: {messages}'
+        empty: 'Chats without text that are left out: {count}'
+        errors:
+          unknown: This file is not a ChatGPT or Claude export.
+          too-large: The file is larger than 512 MB. Unpack it, then select conversations.json.
+          read: Dahlia could not read this file.
+      groups:
+        title: Projects and custom GPTs
+        description: Each item that you turn on becomes its own character.
+        chats: 'Chats: {count}'
+        claude-note: Claude does not export the project of a chat, so every chat goes to the character below.
+        unnamed-gpt: 'Custom GPT {index}'
+        unnamed-project: 'Project {index}'
+      profile:
+        title: Memory
+        description: Copy this prompt into ChatGPT or Claude. Then paste the reply below.
+        copy: Copy prompt
+        copied: Copied
+        reply: Reply
+        reply-placeholder: Paste the reply here
+        facts: 'General memories that every character reads: {count}'
+        remove-fact: 'Remove: {fact}'
+        persona: A new character talks like this
+        export-memory: Import the memory from the export file
+        export-memory-description: The memory of the account becomes a general memory. The memory of a project goes to the character of that project.
+        memory-label: 'What {source} remembered'
+        memory-label-part: 'What {source} remembered, part {part}'
+      character:
+        title: Character
+        description: The imported chats belong to this character.
+        select: Character
+        new: New character
+        name: Name
+      actions:
+        import: Import
+        progress: 'Chats imported: {done} of {total}'
+      result:
+        done: 'Import complete. Chats: {chats} · Memories: {memories} · New characters: {characters}'
+        failed: The import stopped. You can delete the part that it added in the list below.
+      batches:
+        title: Past imports
+        empty: No imports on this device.
+        pasted: Pasted reply
+        summary: 'Chats: {chats} · Memories: {memories} · Characters: {characters}'
+        delete: Delete
+        deleted: Import deleted.
     sections:
       chats:
         title: Chat sessions
         description: Export or import saved chat sessions.
         export: Export chats
         import: Import chats
+        migrate: Import from ChatGPT or Claude
         delete: Delete all chat sessions
       models:
         title: Models
@@ -241,6 +354,89 @@ pages:
       all_deleted: All local data deleted.
       desktop_window_centered: Desktop window moved to screen center.
       desktop_reset: Desktop data reset.
+      action_error: Something went wrong. Please try again.
+  models:
+    description: VRM
+    title: Models
+    sections:
+      section:
+        vrm:
+          title: VRM
+          description: Configure 3D VRM models and settings
+        scene: Scene
+    explore:
+      title: Discover Avatars
+      description: Explore community archives, external repositories, and free model libraries for VRM models.
+      download_add: Download & Add
+      downloading: Adding…
+      imported: added to your library.
+      import_failed: Could not import this model. Open its page to download it manually, then upload the .vrm file on the Models page.
+    tip:
+      title: Looking for more avatars?
+      description: Tired of the models you have? Looking to download some free cool new ones? Check out our curated catalog of avatars and marketplaces.
+      action: Discover Avatars
+    library:
+      loading: Loading the models…
+      title: Model library
+      description: Import, rename, and delete the models of your characters.
+      hint: A character selects its model in the character settings. This page only stores the models.
+      used-by: 'Used by {names}'
+      unused: No character uses this model
+      edit: Adjust on stage
+      upload: Upload VRM
+      empty: No models yet. Upload a VRM file or discover free avatars.
+      use_model: Use this model
+      remove_model: Remove this model
+      active_badge: Active
+      imported: Model added to your library.
+      import_failed: Could not add this model.
+      invalid_type: Please choose a .vrm file.
+      removed: Model removed.
+      delete_confirm: Remove this model from this device?
+    editor:
+      model:
+        all-models: All models
+      tabs:
+        model: Model
+        placement: Placement
+        motion: Motion
+        look: Look
+        display: Display
+      tools:
+        size: Size
+        position: Position
+        look-at: Look at
+        eyes: Eyes
+        idle-motion: Idle motion
+        motion-source: Motion source
+        expressions: Expressions
+        shadow: Shadow
+        theme-color: Theme color
+      position:
+        horizontal: Horizontal
+        vertical: Vertical
+        description: Drag the character on the stage, or use the rulers below.
+      look-at:
+        title: Where the character looks
+        options:
+          cursor: Cursor
+          off: Straight ahead
+      eyes:
+        look-around: Look around when idle
+        blink: Blink
+        blink-options:
+          off: 'Off'
+          model: From the model
+          airi: Dahlia timer
+      reset: Reset
+      back: Back
+      clear-cache-confirm:
+        title: Clear the model cache?
+        description: The files of all Live2D models are deleted from this device. Each model downloads again the next time it loads.
+        confirm: Clear
+        cancel: Cancel
+    preview:
+      title: Preview
   modules:
     availability:
       none: None
@@ -597,7 +793,14 @@ pages:
         empty: No memories yet.
         forget: 'Forget {name}'
         make_general: 'Share {name} with every character'
+        saved-on: 'Saved on {date}'
         general: Shared secrets
+        off: Long-term memory is off, so she doesn't use or save these now.
+        add: Tell her to remember
+        add_placeholder: Aleytia's favourite colour is purple.
+        remember: Remember
+        reload: Reload
+        voice_check: Pass the voice check to see her memories.
         entry:
           title: Memories
           description: Each character's secrets, and the secrets that they share.
@@ -1038,6 +1241,14 @@ pages:
       enable-description: When a call of a tool without a widget finishes and the tool has no card yet, the chat model makes one for its results. A call in an old message gets one when you unfold it. Each new card uses the chat model.
       reply-cards: Draw cards in replies
       reply-cards-description: When a card answers better than text, for example a conversion or a comparison, the chat model draws one in its reply. The card belongs to that reply and is not saved.
+      reply-card-frequency: Card frequency
+      reply-card-frequency-description: How often the character answers with a card. The character still decides whether a card fits.
+      reply-card-frequency-options:
+        low: Occasionally
+        medium: Sometimes
+        high: Often
+      ask-questions: Offer answers when asking
+      ask-questions-description: When the character asks you something, the likely answers show under its reply, and you answer with a tap. Off, it asks in text.
       page-description: The card templates that the chat model made for tools without a widget. After you delete one, the chat makes a new one at the next call of its tool, or when you unfold one of its calls.
       empty: No cards yet. A card appears here after a tool without a widget finishes.
       source-tool: 'Source: app tool'
@@ -1063,6 +1274,17 @@ pages:
       configured: Web search is ready to use!
     mcp-server:
       title: MCP servers
+      approval-consents:
+        title: Approval notes
+        description: Modes turned on with Remember skip their note next time.
+        lanes:
+          terminal: Command
+          computer_use: Computer Use
+        modes:
+          auto: Auto
+          full: Full
+        none: No remembered modes.
+        reset: Show the note again
       terminal:
         title: Bundled Terminal
         description: Connect the bundled Terminal tools. Commands need approval by default. Enable Turbo for a chat from the chat composer. Save and restart to apply.
@@ -1116,6 +1338,14 @@ pages:
         running: connected
         stopped: disconnected
         error: unavailable
+      status-refresh-error: Connection status unavailable.
+      tools:
+        title: Public tools
+        description: Choose which connected MCP tools the Agent can use directly or through the Router
+        search: Search tools
+        empty: No matching tools
+        enabled: Enabled
+        router-only: Router only
       actions:
         open-config: Reveal in file manager
         apply-and-restart: Save and restart
@@ -1325,6 +1555,9 @@ pages:
         global: Available to signed-in accounts
         account: Available to your account
       features:
+        chat_migration:
+          title: Move from another AI app
+          description: Import chats, memory, and a character from ChatGPT or Claude in Settings, Data.
         conversation_compact:
           title: Conversation Compact
           description: Off by default. Summarize older observations while retaining exact tool receipts. Limits measure bytes, not the model token window.
@@ -1568,6 +1801,48 @@ theme:
   dark: Dark
 title: Settings
 voices: Voice
+vrm:
+  fps:
+    title: Frame rate limit
+    description: Limit VRM rendering in the stage and model preview. Lower limits reduce GPU use without changing animation speed.
+    options:
+      unlimited: Unlimited
+  change-model:
+    from-file: Load from File
+    from-file-select: Select
+    from-url: Load from URL
+    from-url-confirm: Load
+    from-url-placeholder: Enter VRM model URL
+    title: Change Model
+  title: VRM Settings
+  scale-and-position:
+    model-info-title: Model Size Information
+    model-info-x: Width (X)
+    model-info-y: Height (Y)
+    model-info-z: Depth (Z)
+    tips: |
+      Edit the initial position the VRM model.
+      Coordinate axes are visualised.
+    scale: Scale
+    x: X Offset
+    'y': Y Offset
+    z: Z Offset
+    fov: FOV (degree)
+    rotation-y: Rotation (Y-axis)
+    camera-distance: Camera distance
+    eye-tracking-mode:
+      title: Looking at
+      options:
+        option:
+          camera: Camera
+          mouse: Mouse
+          disabled: Disabled
+  theme-color-from-model:
+    button-extract:
+      title: Extract
+  skybox:
+    skybox-intensity: SkyBox Intensity
+    skybox-specular-mix: Specular Mix
 websocket-secure-enabled:
   title: Serve as Secure WebSocket (WSS)
   description: >-

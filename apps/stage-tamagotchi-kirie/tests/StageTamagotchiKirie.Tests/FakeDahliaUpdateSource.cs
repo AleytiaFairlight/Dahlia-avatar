@@ -7,6 +7,12 @@ internal sealed class FakeDahliaUpdateSource : IDahliaUpdateSource
 
     public event Action? StateChanged;
 
+    public DahliaUpdateProgress? Progress { get; private set; }
+
+    public event Action? ProgressChanged;
+
+    public int CancelCalls { get; private set; }
+
     public int CheckCalls { get; private set; }
 
     public int DownloadCalls { get; private set; }
@@ -35,6 +41,24 @@ internal sealed class FakeDahliaUpdateSource : IDahliaUpdateSource
     {
         DownloadCalls++;
         return Task.CompletedTask;
+    }
+
+    public Task CancelDownloadAsync()
+    {
+        CancelCalls++;
+        // Like the real source: cancelling a running download settles back to Available.
+        if (Status == DahliaUpdateStatus.Downloading)
+        {
+            Emit(DahliaUpdateStatus.Available, Info);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public void EmitProgress(DahliaUpdateProgress progress)
+    {
+        Progress = progress;
+        ProgressChanged?.Invoke();
     }
 
     public Task QuitAndInstallAsync()

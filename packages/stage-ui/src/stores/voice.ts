@@ -26,7 +26,7 @@ import { createVoiceActivityPlugin } from '../libs/voice/voice-activity-plugin'
 import { createVoiceEndJudgePlugin } from '../libs/voice/voice-end-judge-plugin'
 import { createVoiceRephrasePlugin } from '../libs/voice/voice-rephrase-plugin'
 import { getSpeechBusContext, speechOutputLevel, voiceGenerationEnded, voiceGetTurns, voiceInputCommand, voiceInputLevel, voiceInterrupt, voiceLevelMonitor, voiceRequestSnapshot, voiceRequestTurns, voiceSnapshotChanged, voiceSpeechCommand, voiceTurnsChanged } from '../services/speech/bus'
-import { SileroVad } from '../workers/vad/silero-vad'
+import { createSileroVad } from '../workers/vad/silero-vad'
 import { useLlmStreamingControlStore } from './ai/chat-llm/streaming-control'
 import { useAudioContext, useSpeakingStore } from './audio'
 import { useChatStore } from './chat'
@@ -575,7 +575,7 @@ export const useVoiceStore = defineStore('voice', () => {
       return
 
     detectorOptions = options
-    const model = new SileroVad()
+    const modelPromise = createSileroVad()
     // The built-in KWS detection runs unless the host supplies its own adapter.
     // It returns no wake until the device catalog has an active pronunciation and the model is ready.
     const wakeWords = options.detectWakeWord ? undefined : wakeWordDetection.start({ resolveTarget: resolveWakeTarget, onError: report })
@@ -593,7 +593,7 @@ export const useVoiceStore = defineStore('voice', () => {
       // The input tracer records the same threshold, so the trace draws the score that begins speech.
       threshold: DEFAULT_SPEECH_THRESHOLD,
       detect: async (window, signal) => {
-        const probability = await model.score(window, signal)
+        const probability = await (await modelPromise).score(window, signal)
         inputTracer.window(window.channels, probability)
         return probability
       },
@@ -621,7 +621,7 @@ export const useVoiceStore = defineStore('voice', () => {
         plugin.setup(scope)
         scope.onDispose(() => {
           wakeWords?.stop()
-          return model.close()
+          return modelPromise.then(model => model.close())
         })
         return undefined
       } }, { grants: ['input-control', 'cancel-input'], onError: event => report(event.error) }),

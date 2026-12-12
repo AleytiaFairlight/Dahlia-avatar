@@ -30,6 +30,17 @@ import HeadTetheredRadialMenu from './HeadTetheredRadialMenu.vue'
  *   radial-menu emit contract is kept, including the `applyFraming` 2-line
  *   hunk (emit def + `@apply-framing` binding) ported from aa8d8d148.
  */
+interface RadialMenuDisplayBounds {
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+}
+interface RadialMenuDisplay {
+  bounds?: RadialMenuDisplayBounds
+  size?: RadialMenuDisplayBounds
+  isPrimary?: boolean
+}
 const props = withDefaults(defineProps<{
   /** Viewer ref exposing an optional `getHeadPose`; falls back to viewport center. */
   sceneRef?: { getHeadPose?: () => HeadPoseData | null | undefined } | null
@@ -40,7 +51,7 @@ const props = withDefaults(defineProps<{
   monitorCount?: number
   activeMonitor?: number
   radialMenuEnabled?: boolean
-  displays?: any[]
+  displays?: RadialMenuDisplay[]
 }>(), {
   sceneRef: null,
   stageModelRenderer: 'vrm',

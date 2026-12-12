@@ -13,6 +13,7 @@ import { useStartupResourcesStore } from '@proj-airi/stage-ui/stores/startup-res
 import { breakpointsTailwind, useBreakpoints, useMouse } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import WebSocketStatusButton from '../components/websocket-status-button.vue'
 
@@ -61,6 +62,8 @@ onMounted(() => syncBackgroundTheme())
 
 // Small screens offer no control for continuous listening, so only a voice call listens there.
 useVoiceListening({ continuous: () => !isMobile.value })
+
+const router = useRouter()
 </script>
 
 <template>
@@ -83,8 +86,8 @@ useVoiceListening({ continuous: () => !isMobile.value })
         <Header :class="['hidden md:flex']" />
       </div>
       <!-- page -->
-      <div :class="['relative min-h-0', 'flex flex-1 flex-row gap-x-2 gap-y-0 <md:flex-col']">
-        <div :class="['relative min-h-0 min-w-1/2 flex-1']">
+      <div :class="['relative min-h-0 flex flex-1 flex-row <md:flex-col']">
+        <div :class="['relative min-h-0 min-w-0 flex-1']">
           <div
             :class="[
               'absolute left-0 z-15 px-3',
@@ -103,16 +106,13 @@ useVoiceListening({ continuous: () => !isMobile.value })
               y: positionCursor.y.value,
             }"
             @error="markModelFailed"
+            @select-avatar-model="router.push('/settings/models')"
           />
         </div>
-        <!-- A fixed width keeps the chat panel narrow on wide screens. A percentage minimum overrode the maximum there. -->
-        <!-- The action buttons render below the chat and outside this box. The maximum height keeps them above the home indicator. -->
         <InteractiveArea
           v-if="!isMobile"
-          :class="[
-            'absolute right-4 h-[85dvh] max-h-[calc(100%-2.5rem)] w-[min(440px,45%)]',
-            'flex flex-col',
-          ]"
+          resizable
+          :class="['absolute right-4 top-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] h-full']"
         />
       </div>
     </div>

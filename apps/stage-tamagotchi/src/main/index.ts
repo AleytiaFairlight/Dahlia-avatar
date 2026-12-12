@@ -53,6 +53,7 @@ import { createI18n } from './libs/i18n'
 import { setupServerChannel } from './services/airi/channel-server'
 import { setupComputerUse } from './services/airi/computer-use'
 import { PendingActionManager } from './services/airi/computer-use/action-manager'
+import { setupHostApprovals } from './services/airi/computer-use/host-approvals'
 import { setupChatRequests } from './services/airi/computer-use/requests'
 import { setupHomeAssistant } from './services/airi/home-assistant'
 import { setupBuiltInServer } from './services/airi/http-server'
@@ -88,7 +89,6 @@ import { setupOnboardingWindowManager } from './windows/onboarding'
 import { setupSettingsWindowReusableFunc } from './windows/settings'
 import { moveFullscreen } from './windows/shared/fullscreen'
 import { setupSpotlightWindowManager } from './windows/spotlight'
-import { setupTerminalApprovalWindow } from './windows/terminal-approval'
 import { setupTrayWindowManager } from './windows/tray'
 import { setupWidgetsWindowManager } from './windows/widgets'
 import { setupWorkspaceWindowManager } from './windows/workspace'
@@ -356,9 +356,14 @@ app.whenReady().then(async () => {
   })
 
   const pendingActions = injeca.provide('services:pending-actions', () => new PendingActionManager())
-  const terminalApproval = injeca.provide('windows:terminal-approval', {
-    dependsOn: { actions: pendingActions, i18n, serverChannel },
-    build: ({ dependsOn }) => setupTerminalApprovalWindow(dependsOn),
+  const hostApprovals = injeca.provide('services:host-approvals', {
+    dependsOn: { actions: pendingActions, i18n },
+    build: ({ dependsOn }) => setupHostApprovals({
+      ...dependsOn,
+      getRuntime: () => userFacingMainWindow?.webContents,
+      isChatWindow: window => chatWindowManager?.owns(window) === true,
+      openChat: () => chatWindowManager?.open(),
+    }),
   })
   const approvalDispatch: { presentComputerUse?: (request: ComputerUseApprovalRequest, signal?: AbortSignal) => Promise<boolean> } = {}
   const computerUse = injeca.provide('services:computer-use', {
@@ -369,11 +374,11 @@ app.whenReady().then(async () => {
     },
   })
   const mcpManager = injeca.provide('modules:mcp-manager', {
-    dependsOn: { pendingActions, computerUse, terminalApproval },
+    dependsOn: { pendingActions, computerUse, hostApprovals },
     build: async ({ dependsOn }) => {
       const manager = await setupMcpManager({
         actions: dependsOn.pendingActions,
-        present: dependsOn.terminalApproval.present,
+        present: dependsOn.hostApprovals.present,
         presentComputerUse: (request, signal) => approvalDispatch.presentComputerUse?.(request, signal) ?? Promise.resolve(false),
         executeInSlot: (operation, signal) => dependsOn.computerUse.getRuntime().executeInSlot(operation, signal),
         notify: notice => deliverTerminalNotice(dependsOn.pendingActions, notice),
@@ -383,14 +388,13 @@ app.whenReady().then(async () => {
     },
   })
   const approvalGrantHandlers = injeca.provide('services:approval-grant-handlers', {
-    dependsOn: { i18n, mcpManager, pendingActions, terminalApproval },
+    dependsOn: { mcpManager, pendingActions, hostApprovals },
     build: ({ dependsOn }) => {
       const { context } = createContext(ipcMain)
       const handlers = setupChatRequests(context, dependsOn.pendingActions, {
         getRuntime: () => userFacingMainWindow?.webContents,
         isChatWindow: window => chatWindowManager?.owns(window) === true,
-        i18n: dependsOn.i18n,
-        presentConfirmation: dependsOn.terminalApproval.confirm,
+        presentConfirmation: (view, signal) => dependsOn.hostApprovals.ask(view, { signal }),
         readCommandWorkspace: dependsOn.mcpManager.readBundledTerminalCwd,
         readForegroundApp: dependsOn.mcpManager.readBundledForeground,
       })
@@ -621,7 +625,7 @@ app.whenReady().then(async () => {
   })
 
   const tray = injeca.provide('app:tray', {
-    dependsOn: { mainWindow, settingsWindow, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, inlayWindow, i18n, appConfig, quickChat, terminalApproval, trayWindow },
+    dependsOn: { mainWindow, settingsWindow, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, inlayWindow, i18n, appConfig, quickChat, trayWindow },
     build: async ({ dependsOn }) => setupTray(dependsOn),
   })
 

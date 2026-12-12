@@ -34,6 +34,17 @@ internal sealed class ComputerUseServiceOptions
     /// <summary>Reads the foreground app for Computer Use Auto scoping.</summary>
     public Func<Task<ComputerUseForegroundApp?>>? ReadForegroundApp { get; init; }
 
+    /// <summary>
+    /// Presents one in-chat host approval (a confirmation card's view) and
+    /// returns the owner's decision. When set, it replaces the legacy native
+    /// confirmation dialog; the Electron host passes its host-approvals
+    /// <c>ask</c> here.
+    /// </summary>
+    public Func<ComputerUseHostApprovalViewPayload, CancellationToken, Task<bool>>? PresentHostApproval { get; init; }
+
+    /// <summary>The shared waiting-approvals coordinator. Created from the action manager when omitted.</summary>
+    public ComputerUseHostApprovals? HostApprovals { get; init; }
+
     /// <summary>Optional log sink. Defaults to <c>GD.Print</c>.</summary>
     public Action<string>? Logger { get; init; }
 }
@@ -57,14 +68,19 @@ internal sealed class ComputerUseServiceOptions
 ///   non-help commands and image reads/previews throw until a trusted
 ///   observation scope with window-lifecycle binding and capture provenance
 ///   exists. Help commands run through the runtime.
-/// - The session-grant confirmation dialog reuses the injected
-///   <c>PresentConfirmation</c> delegate instead of Electron windows.
+/// - Grant consents live in the chat menu: the host freezes the scope under
+///   a preview token and grants only the mode the chat sends back (with its
+///   token), so no confirmation dialog runs here. The injected legacy
+///   <c>PresentConfirmation</c> delegate remains a fallback for a host that
+///   has not wired the in-chat cards yet.
 /// - Lifecycle cleanup (app quit) maps to disposal.
 /// </summary>
 internal sealed class ComputerUseService : IDisposable
 {
     private readonly ComputerUsePendingActionManager _actions;
     private readonly ComputerUseServiceOptions _options;
+    private readonly ComputerUseApprovalGrants _grants;
+    private readonly ComputerUseHostApprovals _hostApprovals;
     private readonly List<IDisposable> _registrations = new();
     private ComputerUseRuntime? _runtime;
     private bool _stopped;
@@ -76,6 +92,9 @@ internal sealed class ComputerUseService : IDisposable
         _actions = actions ?? new ComputerUsePendingActionManager();
         _options = options;
         _log = options.Logger ?? GD.Print;
+        _grants = new ComputerUseApprovalGrants(
+            _actions, () => options.SenderId, options.ReadCommandWorkspace, options.ReadForegroundApp);
+        _hostApprovals = options.HostApprovals ?? new ComputerUseHostApprovals(_actions);
     }
 
     /// <summary>Registers every computer-use and chat-request invoke handler.</summary>
@@ -88,6 +107,9 @@ internal sealed class ComputerUseService : IDisposable
 
     /// <summary>The pending-action store. Tests and the terminal approval queue share it.</summary>
     public ComputerUsePendingActionManager Actions => _actions;
+
+    /// <summary>The waiting in-chat approvals. The MCP host presents prepared terminal actions through it.</summary>
+    public ComputerUseHostApprovals HostApprovals => _hostApprovals;
 
     private void AttachTo(IEventContext context)
     {
@@ -123,7 +145,7 @@ internal sealed class ComputerUseService : IDisposable
             ComputerUseEvents.ChatRequestRegister,
             (ComputerUseRegisterRequestPayload input, CancellationToken _) =>
             {
-                var record = _actions.RegisterRequest(input.SessionId, input.TurnId, input.ToolCallId, _options.SenderId);
+                var record = _actions.RegisterRequest(input.SessionId, input.TurnId, input.ToolCallId, _options.SenderId, input.Text);
                 return Task.FromResult(new ComputerUseRegisterRequestResult(record.Id));
             }));
         _registrations.Add(context.RegisterInvokeHandler(
@@ -143,6 +165,23 @@ internal sealed class ComputerUseService : IDisposable
         _registrations.Add(context.RegisterInvokeHandler(
             ComputerUseEvents.SessionApprovalGrant,
             (ComputerUseSessionGrantPayload input, CancellationToken cancellationToken) => GrantAsync(input, cancellationToken)));
+        _registrations.Add(context.RegisterInvokeHandler(
+            ComputerUseEvents.SessionApprovalGrantPreview,
+            (ComputerUseSessionGrantPreviewPayload input, CancellationToken cancellationToken) => PreviewGrantAsync(input, cancellationToken)));
+        _registrations.Add(context.RegisterInvokeHandler(
+            ComputerUseEvents.SessionApprovalGrantDetails,
+            (ComputerUseSessionGrantDetailsPayload input, CancellationToken _) => Task.FromResult(GrantDetails(input))));
+        // The attached context is the one surface by default; AttachHostApprovals widens it to every chat window.
+        _registrations.Add(_hostApprovals.Attach(context, () => [context]));
+    }
+
+    /// <summary>
+    /// Publishes the waiting approvals to every chat surface and the runtime,
+    /// on top of the context this service attached to.
+    /// </summary>
+    public IDisposable AttachHostApprovals(IEventContext context, Func<IReadOnlyList<IEventContext>> surfaces)
+    {
+        return _hostApprovals.Attach(context, surfaces);
     }
 
     private ComputerUseRuntime GetRuntime()
@@ -201,94 +240,54 @@ internal sealed class ComputerUseService : IDisposable
         _ => "ask",
     };
 
-    private async Task<ComputerUseSessionGrantResult> GrantAsync(ComputerUseSessionGrantPayload input, CancellationToken cancellationToken)
+    private static string ValidSessionId(string sessionId)
     {
-        var lane = ParseLane(input.Lane);
-        if (string.IsNullOrWhiteSpace(input.SessionId) || input.SessionId.Contains('\0'))
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Contains('\0'))
         {
             throw new InvalidOperationException("A session grant requires a non-empty session id.");
         }
 
-        var sessionId = input.SessionId.Trim();
-        var current = _actions.GrantMode(lane, sessionId, _options.SenderId);
-        if (input.Mode is null)
-        {
-            return new ComputerUseSessionGrantResult(true, ModeName(current), null);
-        }
+        return sessionId.Trim();
+    }
 
-        var mode = input.Mode switch
-        {
-            "ask" => ComputerUseApprovalMode.Ask,
-            "auto" => ComputerUseApprovalMode.Auto,
-            "full" => ComputerUseApprovalMode.Full,
-            _ => throw new InvalidOperationException($"Unknown approval mode '{input.Mode}'."),
-        };
+    private static ComputerUseApprovalMode ParseMode(string? mode) => mode switch
+    {
+        "ask" => ComputerUseApprovalMode.Ask,
+        "auto" => ComputerUseApprovalMode.Auto,
+        "full" => ComputerUseApprovalMode.Full,
+        _ => throw new InvalidOperationException($"Unknown approval mode '{mode}'."),
+    };
 
+    private async Task<ComputerUseSessionGrantResult> GrantAsync(ComputerUseSessionGrantPayload input, CancellationToken cancellationToken)
+    {
+        var lane = ParseLane(input.Lane);
+        var sessionId = ValidSessionId(input.SessionId);
+        var mode = ParseMode(input.Mode);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await _grants.GrantAsync(_options.SenderId, sessionId, lane, mode, input.Token).ConfigureAwait(false);
+    }
+
+    private async Task<ComputerUseSessionGrantPreviewResult> PreviewGrantAsync(ComputerUseSessionGrantPreviewPayload input, CancellationToken cancellationToken)
+    {
+        var lane = ParseLane(input.Lane);
+        var sessionId = ValidSessionId(input.SessionId);
+        var mode = ParseMode(input.Mode);
         if (mode == ComputerUseApprovalMode.Ask)
         {
-            _actions.SetGrant(lane, sessionId, _options.SenderId, ComputerUseApprovalMode.Ask);
-            return new ComputerUseSessionGrantResult(true, "ask", null);
+            throw new InvalidOperationException("A grant preview names a wider mode ('auto' or 'full').");
         }
 
-        if (current == mode)
-        {
-            return new ComputerUseSessionGrantResult(true, ModeName(mode), null);
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return await _grants.PreviewAsync(_options.SenderId, sessionId, lane, mode).ConfigureAwait(false);
+    }
 
-        string? workspaceRoot = null;
-        string? frozenAppName = null;
-        if (mode == ComputerUseApprovalMode.Auto && lane == ComputerUseLane.Terminal)
-        {
-            workspaceRoot = _options.ReadCommandWorkspace is not null ? await _options.ReadCommandWorkspace().ConfigureAwait(false) : null;
-            if (string.IsNullOrEmpty(workspaceRoot))
-            {
-                return new ComputerUseSessionGrantResult(false, null, "workspace_unavailable");
-            }
-        }
-
-        if (mode == ComputerUseApprovalMode.Auto && lane == ComputerUseLane.ComputerUse)
-        {
-            var foreground = _options.ReadForegroundApp is not null ? await _options.ReadForegroundApp().ConfigureAwait(false) : null;
-            var appName = (foreground?.AppName ?? string.Empty).Trim();
-            if (appName.Length == 0)
-            {
-                return new ComputerUseSessionGrantResult(false, null, "foreground_unavailable");
-            }
-
-            if (ComputerUseAutoPolicy.IsAutoGrantForegroundDenied(foreground!.AppName, foreground.WindowTitle))
-            {
-                return new ComputerUseSessionGrantResult(false, null, "foreground_denied");
-            }
-
-            frozenAppName = appName;
-        }
-
-        if (_options.PresentConfirmation is null)
-        {
-            return new ComputerUseSessionGrantResult(true, ModeName(current), null);
-        }
-
-        var confirmPrefix = lane == ComputerUseLane.Terminal ? "approval-command" : "approval-computer-use";
-        var modeName = mode == ComputerUseApprovalMode.Auto ? "auto" : "full";
-        var approved = await _options.PresentConfirmation(
-            new ComputerUseApprovalPrompt(
-                $"tamagotchi.stage.chat-window.computer-tools.{confirmPrefix}-{modeName}-confirm",
-                mode == ComputerUseApprovalMode.Auto && lane == ComputerUseLane.Terminal
-                    ? $"tamagotchi.stage.chat-window.computer-tools.{confirmPrefix}-auto-scope: {workspaceRoot}"
-                    : mode == ComputerUseApprovalMode.Auto && lane == ComputerUseLane.ComputerUse
-                        ? $"tamagotchi.stage.chat-window.computer-tools.{confirmPrefix}-auto-scope: {frozenAppName}"
-                        : $"tamagotchi.stage.chat-window.computer-tools.{confirmPrefix}-{modeName}-scope",
-                "tamagotchi.stage.chat-window.computer-tools.cancel",
-                $"tamagotchi.stage.chat-window.computer-tools.{confirmPrefix}-{modeName}-allow",
-                sessionId, null, null, null, null),
-            cancellationToken).ConfigureAwait(false);
-        if (!approved || cancellationToken.IsCancellationRequested)
-        {
-            return new ComputerUseSessionGrantResult(true, ModeName(_actions.GrantMode(lane, sessionId, _options.SenderId)), null);
-        }
-
-        _actions.SetGrant(lane, sessionId, _options.SenderId, mode, workspaceRoot, frozenAppName);
-        return new ComputerUseSessionGrantResult(true, ModeName(mode), null);
+    private ComputerUseSessionGrantDetailsResult GrantDetails(ComputerUseSessionGrantDetailsPayload input)
+    {
+        var lane = ParseLane(input.Lane);
+        var sessionId = ValidSessionId(input.SessionId);
+        var details = _actions.GrantDetails(lane, sessionId, _options.SenderId);
+        return new ComputerUseSessionGrantDetailsResult(
+            true, ModeName(details.Mode), details.ExpiresAt, details.WorkspaceRoot, details.FrozenAppName);
     }
 
     /// <summary>
@@ -298,7 +297,7 @@ internal sealed class ComputerUseService : IDisposable
     /// </summary>
     public async Task<bool> PresentComputerUseAsync(ComputerUseApprovalRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.Attribution.SenderId != _options.SenderId)
+        if (_stopped || _disposed || request.Attribution.SenderId != _options.SenderId)
         {
             return false;
         }
@@ -308,11 +307,6 @@ internal sealed class ComputerUseService : IDisposable
             _actions.ValidateRequest(request.RequestId, request.Attribution, allowClosed: true);
         }
         catch
-        {
-            return false;
-        }
-
-        if (_options.PresentConfirmation is null)
         {
             return false;
         }
@@ -328,21 +322,45 @@ internal sealed class ComputerUseService : IDisposable
         }
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(approvalSignal, cancellationToken);
+        var view = new ComputerUseHostApprovalViewPayload(
+            "confirmation",
+            request.ActionId,
+            null,
+            request.ServerName,
+            null,
+            null,
+            request.Summary,
+            request.Attribution.SessionId,
+            request.Attribution.TurnId,
+            request.Attribution.ToolCallId,
+            request.ToolName);
         bool approved;
         try
         {
-            approved = await _options.PresentConfirmation(
-                new ComputerUseApprovalPrompt(
-                    "tamagotchi.stage.chat-window.computer-tools.computer-use-confirm",
-                    "tamagotchi.stage.chat-window.computer-tools.computer-use-scope\n\n" + request.Summary,
-                    "tamagotchi.stage.chat-window.computer-tools.cancel",
-                    "tamagotchi.stage.chat-window.computer-tools.computer-use-allow",
-                    request.Attribution.SessionId,
-                    request.Attribution.TurnId,
-                    request.Attribution.ToolCallId,
-                    request.ServerName,
-                    request.ToolName),
-                linked.Token).ConfigureAwait(false);
+            if (_options.PresentHostApproval is not null)
+            {
+                approved = await _options.PresentHostApproval(view, linked.Token).ConfigureAwait(false);
+            }
+            else if (_options.PresentConfirmation is not null)
+            {
+                // Legacy native dialog, for a host that has not wired the in-chat cards yet.
+                approved = await _options.PresentConfirmation(
+                    new ComputerUseApprovalPrompt(
+                        "tamagotchi.stage.chat-window.computer-tools.computer-use-confirm",
+                        "tamagotchi.stage.chat-window.computer-tools.computer-use-scope\n\n" + request.Summary,
+                        "tamagotchi.stage.chat-window.computer-tools.cancel",
+                        "tamagotchi.stage.chat-window.computer-tools.computer-use-allow",
+                        request.Attribution.SessionId,
+                        request.Attribution.TurnId,
+                        request.Attribution.ToolCallId,
+                        request.ServerName,
+                        request.ToolName),
+                    linked.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                approved = await _hostApprovals.AskAsync(view, signal: linked.Token).ConfigureAwait(false);
+            }
         }
         catch
         {
@@ -354,7 +372,7 @@ internal sealed class ComputerUseService : IDisposable
             throw;
         }
 
-        return approved && !linked.Token.IsCancellationRequested && !_stopped;
+        return approved && !linked.Token.IsCancellationRequested && !_stopped && !_disposed;
     }
 
     /// <summary>Stops new work, invalidates approvals, and waits for the daemon to exit.</summary>

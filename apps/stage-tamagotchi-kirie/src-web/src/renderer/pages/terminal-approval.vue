@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import type { TerminalApprovalView } from '../../shared/eventa/terminal-approval'
-
 import { errorMessageFrom } from '@moeru/std'
 import { useHostEventaInvoke } from '@proj-airi/stage-host-context'
 import { Alert, Button } from '@proj-airi/ui'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
@@ -21,9 +19,36 @@ const { t } = useI18n()
 const tn = (key: string) => t(`settings.pages.modules.mcp-server.terminal.${key}`)
 const mounted = useHostEventaInvoke(terminalApprovalWindow.pageMounted)
 const decide = useHostEventaInvoke(terminalApprovalWindow.windowAction)
-const view = ref<TerminalApprovalView>()
+// The Kirie window coordinator still presents the legacy confirmation shape
+// (title/detail/labels/expires) beside the current summary shape the host
+// approvals carry, so this page accepts both until the host only sends one.
+const legacyConfirmationSchema = v.strictObject({
+  kind: v.literal('confirmation'),
+  actionId: v.string(),
+  expiresAt: v.number(),
+  title: v.string(),
+  detail: v.string(),
+  cancelLabel: v.string(),
+  allowLabel: v.string(),
+  sessionId: v.string(),
+  turnId: v.optional(v.string()),
+  toolCallId: v.optional(v.string()),
+  serverName: v.optional(v.string()),
+  toolName: v.optional(v.string()),
+})
+const approvalViewSchema = v.union([terminalApprovalViewSchema, legacyConfirmationSchema])
+type ApprovalView = v.InferOutput<typeof approvalViewSchema>
+
+const view = ref<ApprovalView>()
 const error = ref('')
 const sending = ref(false)
+
+const confirmation = computed(() => view.value?.kind === 'confirmation' ? view.value : undefined)
+const confirmationTitle = computed(() => confirmation.value && 'title' in confirmation.value ? confirmation.value.title : tn('approval'))
+const confirmationDetail = computed(() => confirmation.value && 'summary' in confirmation.value ? confirmation.value.summary : confirmation.value?.detail)
+const confirmationExpiresAt = computed(() => confirmation.value && 'expiresAt' in confirmation.value ? confirmation.value.expiresAt : undefined)
+const allowLabel = computed(() => confirmation.value && 'allowLabel' in confirmation.value ? confirmation.value.allowLabel : t('tamagotchi.stage.chat-window.computer-tools.computer-use-allow'))
+const cancelLabel = computed(() => confirmation.value && 'cancelLabel' in confirmation.value ? confirmation.value.cancelLabel : t('tamagotchi.stage.chat-window.computer-tools.cancel'))
 
 onMounted(async () => {
   try {
@@ -31,7 +56,7 @@ onMounted(async () => {
     const pending = await mounted({ id })
     if (pending?.id !== id || pending?.type !== 'terminal-approval')
       throw new Error(tn('unavailable'))
-    view.value = v.parse(terminalApprovalViewSchema, pending.payload)
+    view.value = v.parse(approvalViewSchema, pending.payload)
   }
   catch (failure) {
     error.value = errorMessageFrom(failure) ?? tn('unavailable')
@@ -104,10 +129,10 @@ function formatExpires(expiresAt: number) {
       </template>
       <template v-else>
         <h1 class="text-lg font-semibold">
-          {{ view.title }}
+          {{ confirmationTitle }}
         </h1>
         <Alert tone="info" :class="['mt-3 whitespace-pre-wrap']" data-testid="approval-status">
-          {{ view.detail }}
+          {{ confirmationDetail }}
         </Alert>
         <dl class="grid grid-cols-[auto_1fr] mt-4 gap-x-3 gap-y-2 text-xs text-neutral-600 dark:text-neutral-400">
           <template v-if="view.serverName">
@@ -133,7 +158,9 @@ function formatExpires(expiresAt: number) {
               {{ view.toolCallId }}
             </dd>
           </template>
-          <dt>{{ tn('expires') }}</dt><dd>{{ formatExpires(view.expiresAt) }}</dd>
+          <template v-if="confirmationExpiresAt !== undefined">
+            <dt>{{ tn('expires') }}</dt><dd>{{ formatExpires(confirmationExpiresAt) }}</dd>
+          </template>
         </dl>
       </template>
     </div>
@@ -142,10 +169,10 @@ function formatExpires(expiresAt: number) {
     </p>
     <div class="flex justify-end gap-3 px-5 py-4">
       <Button :disabled="!view || sending" data-testid="approval-reject" @click="respond('cancel')">
-        {{ view?.kind === 'confirmation' ? view.cancelLabel : tn('reject') }}
+        {{ view?.kind === 'confirmation' ? cancelLabel : tn('reject') }}
       </Button>
       <Button variant="primary" :disabled="!view || sending" data-testid="approval-confirm" @click="respond('confirm')">
-        {{ view?.kind === 'confirmation' ? view.allowLabel : tn('approve') }}
+        {{ view?.kind === 'confirmation' ? allowLabel : tn('approve') }}
       </Button>
     </div>
   </div>

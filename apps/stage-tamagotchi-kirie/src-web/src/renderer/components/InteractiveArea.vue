@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatToolCallRendererRegistry, ChatToolCallWidgetRegistry } from '@proj-airi/stage-ui/components'
 import type { ChatHistoryReplyPayload, ChatImageAttachment } from '@proj-airi/stage-ui/components/scenarios/chat'
+import type { ChatSendPayload } from '@proj-airi/stage-ui/stores/chat'
 import type { ChatToolCallRerunEvent } from '@proj-airi/stage-ui/stores/tool-call-rerun'
 import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
@@ -8,29 +9,37 @@ import type { ChatDraftHandover } from '../../shared/eventa'
 
 import { useHostEventaInvoke } from '@proj-airi/stage-host-context'
 import { useChatInterruption } from '@proj-airi/stage-layouts/composables/use-chat-interruption'
+import { bundledTerminalServerName } from '@proj-airi/stage-shared/terminal-approval'
 import { ChatBackgroundTasks, ChatHistory, JournalPreviewModal } from '@proj-airi/stage-ui/components'
-import { ChatImageAttachmentPreview, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, useChatComposer, useChatImages, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
-import { useAnalytics } from '@proj-airi/stage-ui/composables/use-analytics'
+import { ChatApprovalCard, ChatImageAttachmentPreview, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, useChatComposer, useChatImages, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { LIST_ROW_TRANSITION, useAnalytics, useListReorderMotion } from '@proj-airi/stage-ui/composables'
+import { useLlmToolsStore } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useChatStreamStore } from '@proj-airi/stage-ui/stores/chat/stream-store'
 import { useJournalPreviewStore } from '@proj-airi/stage-ui/stores/journal-preview'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { BasicTextarea, GhostButton } from '@proj-airi/ui'
-import { until, useLocalStorage } from '@vueuse/core'
+import { AnimatedHeight, BasicTextarea, DropdownMenu, GhostButton, MenuItem, MenuSeparator } from '@proj-airi/ui'
+import { until, useAsyncState, useLocalStorage } from '@vueuse/core'
 import { nanoid } from 'nanoid/non-secure'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ApprovalLane from './approval-lane.vue'
 import JournalToolCallBlock from './chat-tool-renderers/journal-tool-call-block.vue'
 import ChatViewportLayout from './chat-viewport-layout.vue'
+import HostApprovalCards from './host-approval-cards.vue'
 
-import { electronOpenSettings } from '../../shared/eventa'
+import { electronMcpGetRuntimeStatus, electronMcpListTools, electronOpenSettings } from '../../shared/eventa'
 import { useHearingInputChannel } from '../composables/use-hearing-input-channel'
+import { useHostApprovalChannel } from '../composables/use-host-approval-channel'
+import { useSessionApproval } from '../composables/use-session-approval'
+import { HostApprovals, hostApprovalsKey, toolCallIdsOf } from '../libs/host-approvals'
 import { useToolSelectionStore, widgetToolReferences } from '../stores/tools'
 import { WEATHER_TOOL_NAME } from '../stores/tools/builtin/weather'
+import { matchesMcpToolId } from '../utils/mcp-tool-id'
 import { weatherToolCallWidget } from './chat-tool-renderers/weather-tool-call-widget'
 
 const props = withDefaults(defineProps<{
@@ -97,10 +106,52 @@ const { activeTurns, backgroundTasks } = storeToRefs(chatStore)
 const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 const { activeChatReady: chatReady } = storeToRefs(chatStore)
 const openSettings = useHostEventaInvoke(electronOpenSettings)
+const tools = useLlmToolsStore()
+const desktopAvailable = computed(() => {
+  const toolIds = tools.tools.map(tool => tool.id)
+  return toolIds.some(id => matchesMcpToolId(id, 'computer_observe'))
+    && toolIds.some(id => matchesMcpToolId(id, 'computer_act'))
+})
+const getMcpRuntimeStatus = useHostEventaInvoke(electronMcpGetRuntimeStatus)
+const listMcpTools = useHostEventaInvoke(electronMcpListTools)
+/**
+ * Why chat has no desktop tools. Computer Use runs in the bundled Terminal, so its server state and its tools tell it:
+ * - `off`: the bundled Terminal is off in the MCP settings.
+ * - `not-running`: it is on, but it failed to start or stopped.
+ * - `no-control`: the platform has no desktop input. The Wayland backend registers `computer_observe` and no `computer_act`.
+ *
+ * Kirie adaptation: the Kirie list-tools contract carries no per-server filter or exposure, so the whole catalog is
+ * read and matched here, and the Electron `hidden` case (tools registered but not direct) has no Kirie signal.
+ */
+const { state: desktopGap, execute: refreshDesktopGap } = useAsyncState(async () => {
+  const server = (await getMcpRuntimeStatus()).servers.find(server => server.name === bundledTerminalServerName)
+  if (!server)
+    return 'off'
+  if (server.state !== 'running')
+    return 'not-running'
+  const catalog = await listMcpTools()
+  const listed = (toolName: string) => catalog.some(tool => tool.serverName === bundledTerminalServerName && (tool.toolName === toolName || tool.name === toolName || tool.name === `${bundledTerminalServerName}::${toolName}`))
+  // A qualified tool name limits the Host query to the bundled Terminal.
+  const observe = listed('computer_observe')
+  const act = listed('computer_act')
+  if (!act)
+    return observe ? 'no-control' : undefined
+  return undefined
+}, undefined, { resetOnExecute: false })
+/** The MCP settings can close every gap except a platform without desktop input. */
+const desktopGapInSettings = computed(() => !desktopAvailable.value && desktopGap.value !== undefined && desktopGap.value !== 'no-control')
+// The approval of the desktop tools in this chat. A wider mode shows its note in the menu before the host grants it.
+const approval = useSessionApproval(activeSessionId)
+
+/** Sends a message of the owner with the tools of this chat. The composer and the actions of a reply use it. */
+function sendToChat(payload: ChatSendPayload) {
+  return chatStore.send({ ...payload, tools: requestTools.value })
+}
+provide(chatOwnerSendKey, sendToChat)
 
 const composer = useChatComposer<ChatImageAttachment>({
   activeSessionId,
-  send: submission => chatStore.send({
+  send: submission => sendToChat({
     sessionId: submission.sessionId,
     text: submission.text,
     replyToMessageId: submission.replyToMessageId,
@@ -109,7 +160,6 @@ const composer = useChatComposer<ChatImageAttachment>({
       data: attachment.data,
       mimeType: attachment.mimeType,
     })),
-    tools: requestTools.value,
   }),
 })
 const {
@@ -229,6 +279,31 @@ const historyMessages = computed(() => messages.value)
 const assistantLabel = computed(() => activeCard.value?.name?.trim() || undefined)
 const isActiveSessionSending = computed(() => activeTurns.value.some(turn => turn.sessionId === activeSessionId.value))
 const visibleStreamingMessage = streamingMessage
+const hostApprovals = new HostApprovals(useHostApprovalChannel(), {
+  // A message that the feed hides keeps its place but takes no input, so its cards wait above the composer.
+  shownToolCalls: () => toolCallIdsOf(historyMessages.value.slice(props.expiredBefore), visibleStreamingMessage.value),
+  root: computed(() => viewportLayout.value?.historyLayer),
+  // The composer covers the end of the history, so a card under it is out of view. Kirie has no floating controls
+  // over the top of the history, so the top inset is zero where Electron passes its head inset.
+  rootMargin: computed(() => `0px 0px ${-Math.round(viewportLayout.value?.composerCover ?? 0)}px 0px`),
+})
+provide(hostApprovalsKey, hostApprovals)
+onScopeDispose(() => hostApprovals.dispose())
+// The cards above the composer grow the composer layer from its bottom edge, so the list keeps its end in place.
+const unplacedApprovalBox = useTemplateRef<HTMLElement>('unplaced-approvals')
+const { holdLeavingItem: holdLeavingApproval } = useListReorderMotion({
+  list: () => unplacedApprovalBox.value?.querySelector<HTMLElement>(':scope > div'),
+  keys: () => hostApprovals.unplaced.value.map(approval => approval.view.actionId),
+  keyOf: item => item.dataset.approvalKey,
+  anchor: 'end',
+})
+// A card that still waits moved into the history, where it shows now, so the copy here hides at once. A decided card
+// fades where it was.
+function leaveUnplacedApproval(element: Element) {
+  holdLeavingApproval(element)
+  if (element instanceof HTMLElement && hostApprovals.approvals.get(element.dataset.approvalKey ?? '')?.settled === false)
+    element.style.visibility = 'hidden'
+}
 
 async function handleDeleteMessage(payload: { message: ChatHistoryItem, index: number }) {
   const { index, message } = payload
@@ -402,6 +477,7 @@ defineExpose({
         :tail-inset="tailInset"
         :tool-call-renderers="toolCallRenderers"
         :tool-call-widgets="toolCallWidgets"
+        :tool-call-addon="HostApprovalCards"
         :surface="props.floating ? 'opaque' : 'translucent'"
         :scrollbar="props.floating ? 'hover' : 'scroll'"
         :passive="props.passive"
@@ -434,6 +510,27 @@ defineExpose({
         :class="['mx-2 mb-1']"
         @configure="openSettings({ route: '/settings/dahlia' })"
       />
+      <!-- An action whose place in the history is out of view, for example in another session, asks here. -->
+      <AnimatedHeight align="end" from-empty>
+        <div ref="unplaced-approvals">
+          <TransitionGroup
+            v-bind="LIST_ROW_TRANSITION"
+            tag="div"
+            :class="['relative mx-2 flex flex-col gap-1']"
+            @before-leave="leaveUnplacedApproval"
+          >
+            <div
+              v-for="waiting in hostApprovals.unplaced.value"
+              :key="waiting.view.actionId"
+              :data-approval-key="waiting.view.actionId"
+              :data-host-approval="waiting.view.actionId"
+              :class="['pb-1']"
+            >
+              <ChatApprovalCard :calls="[{ toolCallId: waiting.cardId, toolName: 'host-approval' }]" />
+            </div>
+          </TransitionGroup>
+        </div>
+      </AnimatedHeight>
       <div
         ref="message-composer"
         :class="[
@@ -542,6 +639,57 @@ defineExpose({
           >
             <span :class="['i-solar:paperclip-bold-duotone', 'h-5 w-5']" />
           </GhostButton>
+          <DropdownMenu side="top" :content-class="['w-80']" @update:open="$event ? (approval.refresh(), refreshDesktopGap()) : (approval.consent.value = undefined)">
+            <template #trigger>
+              <GhostButton
+                size="unset"
+                data-testid="approval-menu-trigger"
+                :class="['size-9']"
+                :active="approval.active.value"
+                :aria-label="approval.active.value ? t('tamagotchi.stage.chat-window.computer-tools.approval-active') : t('tamagotchi.stage.chat-window.computer-tools.label')"
+                :title="approval.active.value ? t('tamagotchi.stage.chat-window.computer-tools.approval-active') : t('tamagotchi.stage.chat-window.computer-tools.label')"
+              >
+                <span :class="['i-solar:monitor-bold-duotone size-5 shrink-0']" />
+              </GhostButton>
+            </template>
+            <!-- The note and the way to the settings follow the microphone menu of the composer. -->
+            <p
+              v-if="!desktopAvailable && desktopGap"
+              data-testid="desktop-gap-note"
+              role="note"
+              :class="['flex items-start gap-2 px-2 py-1.5 text-xs leading-relaxed', 'text-neutral-500 dark:text-neutral-400']"
+            >
+              <span aria-hidden="true" :class="['i-solar:info-circle-linear mt-0.5 size-4 shrink-0']" />
+              <span>{{ t(`tamagotchi.stage.chat-window.computer-tools.desktop-${desktopGap}`, { name: t('settings.pages.modules.mcp-server.terminal.title') }) }}</span>
+            </p>
+            <p :class="['px-2 pt-1.5 text-xs text-neutral-500 font-semibold tracking-wide uppercase dark:text-neutral-400']">
+              {{ t('tamagotchi.stage.chat-window.computer-tools.approval-section') }}
+            </p>
+            <ApprovalLane
+              v-for="lane in (['terminal', 'computer_use'] as const)"
+              :key="lane"
+              :lane="lane"
+              :mode="approval.modes.value[lane]"
+              :details="approval.details.value[lane]"
+              :consent="approval.consent.value?.lane === lane ? approval.consent.value : undefined"
+              :remember="approval.remember.value"
+              :now="approval.now.value"
+              @select="approval.choose(lane, $event)"
+              @agree="approval.agree()"
+              @dismiss="approval.consent.value = undefined"
+              @update:remember="approval.remember.value = $event"
+            />
+            <p v-if="approval.error.value" :class="['px-2 py-1.5 break-words text-xs text-red-600 dark:text-red-400']" role="alert">
+              {{ approval.error.value }}
+            </p>
+            <template v-if="desktopGapInSettings">
+              <MenuSeparator />
+              <MenuItem data-testid="open-mcp-settings" @select="openSettings({ route: '/settings/modules/mcp' })">
+                <span :class="['flex-1']">{{ t('tamagotchi.stage.chat-window.computer-tools.open-mcp-settings') }}</span>
+                <span aria-hidden="true" :class="['i-solar:alt-arrow-right-linear size-4 shrink-0 opacity-60']" />
+              </MenuItem>
+            </template>
+          </DropdownMenu>
 
           <!-- The voice control shows its recording status here, so the composer keeps its height. -->
           <div ref="voice-status" :class="['min-w-0 flex flex-1 items-center px-1']" />

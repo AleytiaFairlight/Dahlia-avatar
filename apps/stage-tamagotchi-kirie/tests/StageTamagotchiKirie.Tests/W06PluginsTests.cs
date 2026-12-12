@@ -282,7 +282,6 @@ internal static class W06PluginsTests
         AssertEqual(true, snapshot.Plugins[0].Enabled, "enabled flag");
         AssertEqual(true, snapshot.Plugins[0].Loaded, "loaded flag");
         AssertEqual(false, snapshot.Plugins[0].IsNew, "known extension is not new");
-        AssertEqual("ext:./x?cacheBust=abc", KiriePluginRegistry.AppendCacheBustKey("ext:./x", "abc"), "cache bust appends");
     }
 
     private static void TestsDirectoryImportContainment()

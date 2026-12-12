@@ -62,6 +62,8 @@ const emit = defineEmits<{
   error: [error: Error]
   /** The stage dropped a render error and starts a new load. */
   reset: []
+  /** The active card has no model. The app opens the model settings. */
+  selectAvatarModel: []
 }>()
 const componentState = defineModel<'pending' | 'loading' | 'mounted'>('state', { default: 'pending' })
 
@@ -187,7 +189,7 @@ function resetAssistantSpeechSurface(source: string) {
   }
 }
 
-const { selectedAvatarModel, ready: cardsReady } = storeToRefs(useAiriCardStore())
+const { activeCard, selectedAvatarModel, ready: cardsReady } = storeToRefs(useAiriCardStore())
 const { stageModelUnavailable } = storeToRefs(useSettingsStageModel())
 // Before the card store is ready, no card owns the Stage yet, so an empty Stage is not a missing model.
 // `missing`: the card has no model. `unavailable`: this device cannot load the model of the card.
@@ -573,6 +575,8 @@ defineExpose({
       <StageAvatarModelMissing
         v-if="avatarModelPrompt"
         :reason="avatarModelPrompt"
+        :name="activeCard?.name ?? ''"
+        @select="emit('selectAvatarModel')"
       />
       <StageRenderError
         v-if="stageRenderError"

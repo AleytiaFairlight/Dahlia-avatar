@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import WindowTitleBar from '../components/Window/TitleBar.vue'
 
 import { electronAppGetVersion, electronGetUpdaterPreferences, electronSetUpdaterPreferences } from '../../shared/eventa'
+import { formatDownloadPercentAndSize } from '../utils/updater-progress'
 
 const buildInfo = useBuildInfo()
 // The main process owns the app version. Packaging can change it after the renderer build, so `buildInfo.version`
@@ -31,6 +32,7 @@ const {
   isBusy,
   checkForUpdates,
   downloadUpdate,
+  cancelDownload,
   quitAndInstall,
 } = useElectronAutoUpdater()
 
@@ -76,6 +78,7 @@ const updateChannelSelectOptions = computed(() => updateChannelOptions.map(chann
 })))
 const selectedUpdateChannel = ref<UpdateChannelOption>('auto')
 const isUpdateChannelUpdating = ref(false)
+const isCancelingDownload = ref(false)
 const bugReportDescription = ref('')
 const includeBugReportTriageContext = ref(false)
 const uploadBugReportMediaFromLibrary = ref(false)
@@ -126,6 +129,9 @@ const isDowngradeUpdate = computed(() => {
   return semver.lt(targetVersion, currentVersion)
 })
 
+/** Shows percentage and transferred/total size while a download runs. */
+const downloadPercentAndSizeText = computed(() => formatDownloadPercentAndSize(updateState.value.progress))
+
 const getAppVersion = useElectronEventaInvoke(electronAppGetVersion)
 const getUpdaterPreferences = useElectronEventaInvoke(electronGetUpdaterPreferences)
 const setUpdaterPreferences = useElectronEventaInvoke(electronSetUpdaterPreferences)
@@ -152,6 +158,19 @@ function handleDownloadClick() {
 function confirmDownload() {
   showChangelog.value = false
   downloadUpdate()
+}
+
+async function handleCancelDownload() {
+  if (isCancelingDownload.value)
+    return
+
+  isCancelingDownload.value = true
+  try {
+    await cancelDownload()
+  }
+  finally {
+    isCancelingDownload.value = false
+  }
 }
 
 function openBugReportDialog() {
@@ -218,7 +237,6 @@ async function setUpdateChannelPreference(channel: UpdateChannelOption) {
       new_value: selectedUpdateChannel.value,
       source: 'settings',
     })
-    await checkForUpdates()
   }
   finally {
     isUpdateChannelUpdating.value = false
@@ -293,7 +311,7 @@ onMounted(() => {
             <FieldSelect
               v-if="!isExternallyUpdated"
               :model-value="selectedUpdateChannel"
-              :disabled="isUpdateChannelUpdating || isBusy"
+              :disabled="isUpdateChannelUpdating"
               :label="t('tamagotchi.stage.about.update.lane.label')"
               :description="t('tamagotchi.stage.about.update.lane.description')"
               :placeholder="t('tamagotchi.stage.about.update.lane.placeholder')"
@@ -341,11 +359,22 @@ onMounted(() => {
               <div v-else-if="updateState.status === 'downloading'" :class="['flex flex-col gap-2']">
                 <div :class="['flex justify-between text-sm']">
                   <span>{{ t('tamagotchi.stage.about.update.status.downloading') }}</span>
-                  <span :class="['font-mono']">{{ updateState.progress?.percent.toFixed(1) }}%</span>
+                  <span :class="['font-mono']">{{ downloadPercentAndSizeText }}</span>
                 </div>
                 <Progress :progress="updateState.progress?.percent ?? 0" />
                 <div :class="['text-xs text-neutral-400 text-right font-mono']">
                   {{ ((updateState.progress?.bytesPerSecond ?? 0) / 1024 / 1024).toFixed(2) }} MB/s
+                </div>
+                <div>
+                  <Button
+                    :loading="isCancelingDownload"
+                    :disabled="isCancelingDownload"
+                    color="neutral"
+                    variant="secondary"
+                    icon="i-solar:stop-outline"
+                    :label="t('tamagotchi.stage.about.update.actions.stop-download')"
+                    @click="handleCancelDownload()"
+                  />
                 </div>
               </div>
 
@@ -470,11 +499,30 @@ onMounted(() => {
               <MarkdownRenderer :content="releaseNotesContent || t('tamagotchi.stage.about.update.dialog.no-release-notes-markdown')" class="text-sm" />
             </ScrollableArea>
 
+            <div v-if="updateState.status === 'downloading'" :class="['mt-4 flex flex-col gap-2 px-6']">
+              <Progress :progress="updateState.progress?.percent ?? 0" />
+              <div :class="['flex flex-wrap justify-between gap-x-4 gap-y-1', 'text-xs text-neutral-500 tabular-nums dark:text-neutral-400']">
+                <span>{{ downloadPercentAndSizeText }}</span>
+                <span :class="['font-mono']">{{ ((updateState.progress?.bytesPerSecond ?? 0) / 1024 / 1024).toFixed(2) }} MB/s</span>
+              </div>
+            </div>
             <div class="mt-4 flex gap-3">
               <Button block @click="showChangelog = false">
                 {{ t('tamagotchi.stage.about.common.cancel') }}
               </Button>
-              <Button block icon="i-solar:download-minimalistic-outline" @click="confirmDownload">
+              <Button
+                v-if="updateState.status === 'downloading'"
+                block
+                :loading="isCancelingDownload"
+                :disabled="isCancelingDownload"
+                color="neutral"
+                variant="secondary"
+                icon="i-solar:stop-outline"
+                @click="handleCancelDownload()"
+              >
+                {{ t('tamagotchi.stage.about.update.actions.stop-download') }}
+              </Button>
+              <Button v-else block icon="i-solar:download-minimalistic-outline" @click="confirmDownload">
                 {{ t('tamagotchi.stage.about.update.actions.download-short') }}
               </Button>
             </div>

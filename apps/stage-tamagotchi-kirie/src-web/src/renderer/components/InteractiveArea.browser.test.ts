@@ -26,6 +26,16 @@ import 'virtual:uno.css'
 const openSettings = vi.hoisted(() => vi.fn())
 
 vi.mock('@proj-airi/stage-host-context', () => ({
+  useHostApprovalChannel: () => ({
+    list: async () => [],
+    decide: async () => {},
+    subscribe: () => () => {},
+  }),
+  useHostApprovalGrants: () => ({
+    read: async () => ({ terminal: { mode: 'ask' as const }, computer_use: { mode: 'ask' as const } }),
+    preview: async () => undefined,
+    grant: async () => undefined,
+  }),
   useHostEventaInvoke: () => openSettings,
 }))
 

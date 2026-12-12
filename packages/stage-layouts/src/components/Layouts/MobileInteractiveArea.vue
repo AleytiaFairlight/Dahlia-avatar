@@ -4,7 +4,7 @@ import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
 import { useThreeViewControl } from '@proj-airi/stage-ui-three'
 import { ChatBackgroundTasks, ChatHistory } from '@proj-airi/stage-ui/components'
-import { ChatComposerAddMenu, ChatComposerVoiceInput, ChatImageAttachmentPreview, ChatProviderSetupCallout, ChatReplyPreview, ChatSessionsDrawer, DahliaImagineDialog, DahliaMemorySearchDialog, useChatImages, useDahliaHistoryActions, useStartVoiceCall, VoiceCallCapsule, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatComposerAddMenu, ChatComposerVoiceInput, ChatImageAttachmentPreview, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSessionsDrawer, DahliaImagineDialog, DahliaMemorySearchDialog, useChatImages, useDahliaHistoryActions, useStartVoiceCall, VoiceCallCapsule, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { useAnalytics, useAudioAnalyzer } from '@proj-airi/stage-ui/composables'
 import { useAudioContext } from '@proj-airi/stage-ui/stores/audio'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
@@ -14,10 +14,10 @@ import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/conte
 import { useSettings, useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { useVoiceCallStore } from '@proj-airi/stage-ui/stores/voice-call'
-import { BasicButton, BasicTextarea, ProgressiveBlur } from '@proj-airi/ui'
+import { BasicButton, BasicTextarea, ProgressiveBlur, SideDrawer } from '@proj-airi/ui'
 import { useFocusWithin } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, provide, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
@@ -26,7 +26,9 @@ import MobileSettingsDrawer from './mobile-settings-drawer.vue'
 import MobileHeader from './MobileHeader.vue'
 
 import { useChatInterruption } from '../../composables/use-chat-interruption'
+import { useDrawerPush } from '../../composables/use-drawer-push'
 import { useMobileInteractiveAreaLayout } from '../../composables/use-mobile-interactive-area-layout'
+import { publishStagePush } from '../../composables/use-stage-push'
 import { useChatToolCallRerun } from '../../composables/useChatToolCallRerun'
 import { useStopSpeakingButton } from '../../composables/useStopSpeakingButton'
 import { useStageChatComposerStore } from '../../stores/chat-composer'
@@ -52,7 +54,9 @@ const isActiveSessionSending = computed(() => (
 const visibleStreamingMessage = streamingMessage
 const { trackChatMessageDeleted } = useAnalytics()
 const { rerunToolCall } = useChatToolCallRerun()
-const { composer } = useStageChatComposerStore()
+const { composer, send: sendToChat } = useStageChatComposerStore()
+// The actions of a reply send through the send of the composer, so they take the same path as a typed message.
+provide(chatOwnerSendKey, sendToChat)
 const {
   attachments,
   removeAttachment,
@@ -186,6 +190,15 @@ const settingsAudioDevice = useSettingsAudioDevice()
 const { listening, stream } = storeToRefs(settingsAudioDevice)
 
 const { t } = useI18n()
+/** The drawer pushes the conversation toward the end, as the list does in the chat panel of a wide screen. */
+const { style: drawerPushStyle } = useDrawerPush({
+  open: sessionsDrawerOpen,
+  drawer: () => document.querySelector<HTMLElement>('[data-testid="contacts-drawer"]'),
+})
+
+// A prompt of the app over the stage reads the same push, so the drawer moves it with the buttons of the stage.
+publishStagePush(drawerPushStyle)
+
 const { audioContext } = useAudioContext()
 const { startAnalyzer, stopAnalyzer } = useAudioAnalyzer()
 let analyzerSource: MediaStreamAudioSourceNode | undefined
@@ -317,7 +330,7 @@ onUnmounted(() => {
     ref="mobileInteractiveArea"
     data-testid="mobile-interactive-area"
     :class="mobileInteractiveAreaClass"
-    :style="mobileInteractiveAreaStyle"
+    :style="[mobileInteractiveAreaStyle, drawerPushStyle]"
     @keydown="handleViewControlsKeydown"
   >
     <MobileHeader v-if="!viewControlsEnabled">
@@ -421,7 +434,16 @@ onUnmounted(() => {
             'flex flex-col gap-1',
           ]"
         >
-          <ChatSessionsDrawer v-model="sessionsDrawerOpen" />
+          <!-- The drawer comes in from the left edge and pushes the conversation toward the end. -->
+          <SideDrawer v-model="sessionsDrawerOpen" :title="t('stage.chat.sessions.title')">
+            <div data-testid="contacts-drawer" :class="['min-h-0 flex flex-1']">
+              <ChatSessionsDrawer
+                v-model="sessionsDrawerOpen"
+                desktop-mode="inline"
+                :class="['min-w-0 flex-1']"
+              />
+            </div>
+          </SideDrawer>
         </div>
       </div>
       <!-- Speech and drafts show above the composer, also during a call. The call itself is the capsule at the top. -->

@@ -54,8 +54,8 @@ function sessionMeta(sessionId: string, updatedAt: number): ChatSessionMeta {
 }
 
 function createHarness(rows = [
-  { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now' },
-  { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAtLabel: 'yesterday' },
+  { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM' },
+  { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM' },
 ], isDesktop = false) {
   return defineComponent({
     name: 'SessionsDialogHarness',
@@ -96,7 +96,7 @@ function createHarness(rows = [
 describe('sessions dialog actions', () => {
   it('renders the list in place beside the chat in the inline mode', async () => {
     const rows = [
-      { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now', characterName: 'Airi' },
+      { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM' },
     ]
     const screen = await render(defineComponent({
       components: { SessionsDialog },
@@ -160,8 +160,8 @@ describe('sessions dialog actions', () => {
           deleted: ref('none'),
           open: ref(false),
           rows: [
-            { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAtLabel: 'now' },
-            { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAtLabel: 'yesterday' },
+            { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM' },
+            { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM' },
           ],
         }
       },
@@ -182,12 +182,12 @@ describe('sessions dialog actions', () => {
 
     await screen.getByRole('button', { name: 'Current chat' }).click()
     // The first press on the row delete only arms its confirmation.
-    await screen.getByRole('button', { name: 'Delete: Second chat' }).click()
+    await screen.getByRole('button', { name: 'Delete conversation: Second chat' }).click()
 
-    await expect.element(screen.getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Confirm delete: Second chat' })).toBeVisible()
     await expect.element(screen.getByLabelText('deleted-session-id')).toHaveTextContent('none')
 
-    await screen.getByRole('button', { name: 'Delete', exact: true }).click()
+    await screen.getByRole('button', { name: 'Confirm delete: Second chat' }).click()
     await expect.element(screen.getByLabelText('deleted-session-id')).toHaveTextContent('session-two')
   })
 
@@ -603,15 +603,16 @@ describe('sessions dialog actions', () => {
     // An inline confirmation expanded an 80px row and moved the drawer upward.
     // The production deletion label also clipped Cancel at 320px. Actions must
     // occupy the existing row height, with no change to the drawer bounds.
+    // The search field above the actions adds 50px to the drawer height.
     await page.viewport(320, 740)
     const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
     const dialog = screen.getByRole('dialog').element()
-    await expect.poll(() => Math.round(dialog.getBoundingClientRect().height)).toBe(370)
+    await expect.poll(() => Math.round(dialog.getBoundingClientRect().height)).toBe(420)
     const row = screen.getByRole('button', { name: /^Second chat/ }).element().closest('li')!
     const height = row.getBoundingClientRect().height
     await screen.getByRole('button', { name: 'Delete conversation: Second chat' }).click()
     expect(row.getBoundingClientRect().height).toBe(height)
-    expect(Math.round(dialog.getBoundingClientRect().height)).toBe(370)
+    expect(Math.round(dialog.getBoundingClientRect().height)).toBe(420)
   })
 
   it('keeps the current marker and deletion actions usable at 320 pixels', async () => {
@@ -680,7 +681,10 @@ describe('sessions dialog actions', () => {
       meta: sessionMeta(`session-${index}`, 30 - index),
       preview: `Chat ${index}`,
       isActive: index === 0,
+      activityAt: 2,
       activityAtLabel: 'now',
+      activityAtTitle: 'Nov 24, 2026, 6:00 PM',
+      characterName: 'Airi',
     }))
 
     await render(createHarness(rows), {

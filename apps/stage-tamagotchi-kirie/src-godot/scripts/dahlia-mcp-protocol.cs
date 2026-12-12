@@ -35,7 +35,43 @@ internal static class KirieMcpProtocol
 
     public const int McpRequestTimeoutMs = 10_000;
     public const int McpRequestMaxTotalTimeoutMs = 15_000;
+
+    /// <summary>Portal consent plus runner and PipeWire stream startup. Mirrors <c>waylandCaptureTimeoutMs</c> in stage-shared.</summary>
+    public const int WaylandCaptureTimeoutMs = 120_000;
+
+    /// <summary>A Wayland display capture gets the consent window plus the ordinary request timeout.</summary>
+    public const int WaylandMcpRequestTimeoutMs = WaylandCaptureTimeoutMs + McpRequestTimeoutMs;
+
     public const int McpTestStderrMaxChars = 16_000;
+
+    /// <summary>
+    /// Whether one call captures a Wayland display: <c>computer_observe</c>, or
+    /// <c>computer_verify</c> with the <c>screenshot_ready</c> check. Only a
+    /// bundled session on the <c>auv-wayland</c> executor pays the consent wait.
+    /// </summary>
+    public static bool IsWaylandCaptureCall(string serverName, string toolName, JsonObject? arguments, IReadOnlyDictionary<string, string>? env)
+    {
+        if (serverName != BundledTerminalServerName
+            || env is null || !env.TryGetValue("COMPUTER_USE_EXECUTOR", out var executor) || executor != "auv-wayland")
+        {
+            return false;
+        }
+
+        if (toolName == "computer_observe")
+        {
+            return true;
+        }
+
+        return toolName == "computer_verify"
+            && arguments is not null
+            && arguments["check"]?.GetValue<string>() == "screenshot_ready";
+    }
+
+    /// <summary>The per-request timeout for one call: the Wayland capture window when the call captures, else the ordinary one.</summary>
+    public static int CallTimeoutMs(string serverName, string toolName, JsonObject? arguments, IReadOnlyDictionary<string, string>? env)
+    {
+        return IsWaylandCaptureCall(serverName, toolName, arguments, env) ? WaylandMcpRequestTimeoutMs : McpRequestTimeoutMs;
+    }
 
     /// <summary>Splits a qualified <c>server::tool</c> name. Throws when the name is not exact.</summary>
     public static (string ServerName, string ToolName) ParseQualifiedToolName(string name)
@@ -102,12 +138,14 @@ internal static class KirieMcpProtocol
     /// plus what Dahlia must know about its desktop scope. Other bundled
     /// tools keep the server's description untouched.
     /// </summary>
-    public static string AugmentTerminalExecDescription(string? description)
+    public static string AugmentTerminalExecDescription(string? description, bool waylandCaptureOnly = false)
     {
         return string.Join(' ', new[]
         {
             description ?? "Run a command in a local Shell.",
-            "The bundled MCP includes AUV desktop observation and input. Use it for visual work. Dahlia asks before each change unless Computer Use full mode is on for this conversation. Terminal permission is separate.",
+            waylandCaptureOnly
+                ? "On Wayland, computer_observe can return a display screenshot. The bundled backend does not send desktop input."
+                : "The bundled MCP includes AUV desktop observation and input. Use it for visual work. Dahlia asks before each change unless Computer Use full mode is on for this conversation. Terminal permission is separate.",
             "Use confirmed facts to work toward the user’s goal.",
             "If evidence is incomplete, choose an observation that can resolve the gap.",
             "Verify the requested outcome before reporting completion.",

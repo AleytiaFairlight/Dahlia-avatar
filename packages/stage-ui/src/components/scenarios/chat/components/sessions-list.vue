@@ -2,15 +2,20 @@
 import type { ChatSessionMeta } from '../../../../types/chat-session'
 
 import { BasicButton, Button, GhostButton, Input, ScrollableArea, SwipeActionButton, SwipeActionsContent, SwipeActionsItem, SwipeActionsList, SwipeActionsRoot } from '@proj-airi/ui'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { watchDebounced } from '@vueuse/core'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useDragSelection } from '../composables/use-drag-selection'
 
 /** A conversation preview prepared by the session owner for either dialog surface. */
 export interface SessionRow {
   meta: ChatSessionMeta
   preview: string
   isActive: boolean
+  activityAt: number
   activityAtLabel: string
+  activityAtTitle: string
 }
 </script>
 
@@ -19,8 +24,11 @@ const props = withDefaults(defineProps<{
   rows: SessionRow[]
   isCreatingSession: boolean
   compact?: boolean
+  /** The owner still reads stored messages for the search, so more rows can match. */
+  searching?: boolean
 }>(), {
   compact: false,
+  searching: false,
 })
 
 const emit = defineEmits<{
@@ -31,7 +39,25 @@ const emit = defineEmits<{
   selectSession: [sessionId: string]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+/**
+ * The search of the list. While it has text, the owner passes only the conversations that match it, and the list
+ * shows them all.
+ */
+const query = defineModel<string>('query', { default: '' })
+const searchActive = computed(() => query.value.trim() !== '')
+// The field edits a draft. The search gets it when the typing pauses, so a long history is not scanned on each key.
+const draftQuery = ref(query.value)
+watchDebounced(draftQuery, (value) => {
+  query.value = value
+}, { debounce: 150 })
+// The owner can clear the search, for example when the list closes.
+watch(query, (value) => {
+  if (value !== draftQuery.value)
+    draftQuery.value = value
+})
+
 // The expanded row belongs to this open list, never to persisted session state.
 const expandedSessionId = shallowRef<string>()
 const pendingDeleteSessionId = shallowRef<string>()
@@ -68,6 +94,15 @@ const primaryAction = computed(() => {
   }
 })
 
+/** The empty state of the list. A search that matches nothing names its query, so the user can adjust it. */
+const emptyState = computed(() => {
+  if (searchActive.value && props.searching)
+    return { icon: 'i-solar:magnifer-linear', text: t('stage.chat.sessions.searching') }
+  if (searchActive.value)
+    return { icon: 'i-solar:magnifer-linear', text: t('stage.chat.sessions.search-empty', { query: query.value.trim() }) }
+  return { icon: 'i-solar:dialog-2-outline', text: t('stage.chat.sessions.empty') }
+})
+
 watch(selectedIds, () => {
   confirmingBatchDelete.value = false
 })
@@ -82,7 +117,23 @@ watch(selecting, (value) => {
   cancelRename()
 })
 
+const scrollArea = useTemplateRef<{ viewport: HTMLElement | undefined }>('scrollArea')
+
+// While selecting, a mouse drag over the rows selects or clears them, and Shift and a click selects a range.
+// The scroll viewport doubles as the rows container: it holds every row.
+const dragSelection = useDragSelection({
+  container: () => scrollArea.value?.viewport,
+  viewport: () => scrollArea.value?.viewport,
+  enabled: selecting,
+  ids: () => props.rows.map(row => row.meta.sessionId),
+  selected: selectedIds,
+})
+
 function toggleSelected(sessionId: string) {
+  // A drag or a Shift click already changed the selection. The browser still sends the click of that press.
+  if (dragSelection.consumeClick())
+    return
+  dragSelection.noteClick(sessionId)
   const next = new Set(selectedIds.value)
   if (!next.delete(sessionId))
     next.add(sessionId)
@@ -139,7 +190,14 @@ function commitRename(row: SessionRow) {
   cancelRename()
 }
 
-function handleEscape() {
+function handleEscape(event: KeyboardEvent) {
+  // The search field has the first Escape, which clears its text and keeps the list open.
+  if (draftQuery.value && event.target instanceof HTMLInputElement && event.target.type === 'search') {
+    draftQuery.value = ''
+    query.value = ''
+    event.stopPropagation()
+    return
+  }
   selecting.value = false
   pendingDeleteSessionId.value = undefined
   cancelRename()
@@ -154,11 +212,35 @@ function deleteDesktopSession(sessionId: string) {
   pendingDeleteSessionId.value = undefined
   emit('deleteSession', sessionId)
 }
+
+/**
+ * The height of a row in px: a compact row renders 50 px (its title and time lines with the row padding, over its
+ * min-h-12), a full row renders 80 px (min-h-20). The list gives it to the rows that it has not drawn yet.
+ */
+const SESSION_ROW_HEIGHT = { compact: 50, full: 80 } as const
+
+/**
+ * A character can have hundreds of conversations. Each row skips its style, layout, and paint while it is out of sight,
+ * so a change of the list, for example a row that moves to the top, costs only the rows near the view. A row that the
+ * browser has not drawn yet takes the height of a row.
+ */
+const rowPlaceholder = computed(() => ({ containIntrinsicSize: `auto ${SESSION_ROW_HEIGHT[props.compact ? 'compact' : 'full']}px` }))
 </script>
 
 <template>
-  <div :class="['min-h-0 flex flex-col', props.compact ? 'gap-0' : 'gap-4']">
-    <div :class="['flex shrink-0 items-center']">
+  <div :class="['min-h-0 flex flex-col', props.compact ? 'gap-0' : 'gap-4']" @keydown.esc="handleEscape">
+    <input
+      v-model="draftQuery"
+      type="search"
+      :placeholder="t('stage.chat.sessions.search')"
+      :aria-label="t('stage.chat.sessions.search')"
+      :class="[
+        'w-full shrink-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none',
+        'focus:border-primary-500 dark:border-neutral-700 dark:bg-neutral-800',
+        props.compact ? 'mb-1' : 'mb-2',
+      ]"
+    >
+    <div data-window-drag :class="['flex shrink-0 items-center']">
       <BasicButton
         v-if="props.compact"
         block
@@ -248,18 +330,40 @@ function deleteDesktopSession(sessionId: string) {
     </div>
     <div v-if="props.compact" :class="['my-1 h-px shrink-0 bg-neutral-200/70 dark:bg-neutral-700/70']" />
     <ScrollableArea
+      ref="scrollArea"
       :class="['min-h-0', props.compact ? 'max-h-[min(24rem,60dvh)]' : 'max-h-[calc(80dvh-12rem)]']"
-      :viewport-class="props.compact ? ['p-0.5'] : ['p-1']"
+      :viewport-class="[props.compact ? 'p-0.5' : 'p-1', selecting ? 'select-none' : '']"
     >
       <div v-if="rows.length === 0" :class="[props.compact ? 'min-h-24' : 'min-h-40', 'flex flex-col items-center justify-center gap-3 text-sm text-neutral-500 dark:text-neutral-400']">
-        <span aria-hidden="true" :class="['i-solar:dialog-2-outline size-8 text-neutral-400']" />
-        {{ t('stage.chat.sessions.empty') }}
+        <span aria-hidden="true" :class="[emptyState.icon, 'size-8 text-neutral-400']" />
+        {{ emptyState.text }}
       </div>
       <TransitionGroup v-else name="session-row" tag="ul" :class="['m-0 list-none p-0', props.compact ? 'space-y-0.5' : 'space-y-2']">
+        <!--
+          A row renders again only when something that it shows changes. The owner keeps a row object while its
+          conversation reads the same, so a new message renders one row, not every row of a long list. The handlers
+          of a row are new functions on each render, so without the memo every row would render again. The memo
+          also carries the list state that a row reads: the swipe and selection state, the rename editor (its title
+          only while this row is renamed, so typing does not re-render the other rows), the pending delete confirm
+          of a compact row, the compact layout, and the locale of the row labels.
+        -->
         <li
           v-for="row in rows"
           :key="row.meta.sessionId"
-          :class="['overflow-hidden', props.compact ? 'rounded-lg' : 'rounded-2xl']"
+          v-memo="[
+            row,
+            expandedSessionId === row.meta.sessionId,
+            selecting,
+            selectedIds.has(row.meta.sessionId),
+            renamingSessionId === row.meta.sessionId,
+            renamingSessionId === row.meta.sessionId ? renameTitle : '',
+            pendingDeleteSessionId === row.meta.sessionId,
+            props.compact,
+            locale,
+          ]"
+          :data-session-key="row.meta.sessionId"
+          :style="rowPlaceholder"
+          :class="['[content-visibility:auto] overflow-hidden', props.compact ? 'rounded-lg' : 'rounded-2xl']"
           @mouseleave="props.compact && (pendingDeleteSessionId = undefined)"
           @keydown.esc.stop="handleEscape"
         >
@@ -290,7 +394,7 @@ function deleteDesktopSession(sessionId: string) {
             <span :class="['min-w-0 flex-1']">
               <span :class="['block truncate text-sm font-medium']">{{ row.preview }}</span>
               <span :class="['flex items-center gap-2 text-xs font-normal text-neutral-500 dark:text-neutral-400', props.compact ? 'mt-0.5' : 'mt-1']">
-                <span>{{ row.activityAtLabel }}</span>
+                <span :title="row.activityAtTitle">{{ row.activityAtLabel }}</span>
                 <span v-if="row.isActive" :class="['text-primary-600 dark:text-primary-300']">{{ t('stage.chat.sessions.current') }}</span>
                 <span v-if="row.meta.cloudChatId" role="img" :aria-label="t('stage.chat.sessions.cloud-badge')" :title="t('stage.chat.sessions.cloud-badge')" :class="['i-solar:cloud-check-outline size-4 shrink-0']" />
               </span>
@@ -357,7 +461,7 @@ function deleteDesktopSession(sessionId: string) {
               <span :class="['min-w-0 flex-1']">
                 <span :class="['block truncate text-sm font-medium']">{{ row.preview }}</span>
                 <span :class="['mt-0.5 flex items-center gap-2 text-xs font-normal text-neutral-500 dark:text-neutral-400']">
-                  <span>{{ row.activityAtLabel }}</span>
+                  <span :title="row.activityAtTitle">{{ row.activityAtLabel }}</span>
                   <span
                     v-if="row.meta.cloudChatId"
                     role="img"
@@ -500,7 +604,7 @@ function deleteDesktopSession(sessionId: string) {
                   <span :class="['min-w-0 flex-1']">
                     <span :class="['block truncate text-sm font-medium']">{{ row.preview }}</span>
                     <span :class="['flex items-center gap-2 text-xs font-normal text-neutral-500 dark:text-neutral-400', props.compact ? 'mt-0.5' : 'mt-1']">
-                      <span>{{ row.activityAtLabel }}</span>
+                      <span :title="row.activityAtTitle">{{ row.activityAtLabel }}</span>
                       <span v-if="row.isActive && !props.compact" :class="['text-primary-600 dark:text-primary-300']">{{ t('stage.chat.sessions.current') }}</span>
                       <span v-if="row.meta.cloudChatId" role="img" :aria-label="t('stage.chat.sessions.cloud-badge')" :title="t('stage.chat.sessions.cloud-badge')" :class="['i-solar:cloud-check-outline size-4 shrink-0']" />
                     </span>

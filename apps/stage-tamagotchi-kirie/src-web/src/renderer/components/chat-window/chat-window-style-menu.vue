@@ -5,11 +5,9 @@ import type { ChatHeaderButtonVariant } from './chat-header-button'
 import { useHostEventaInvoke } from '@proj-airi/stage-host-context'
 import { DropdownMenu } from '@proj-airi/ui'
 import {
-  DropdownMenuCheckboxItem,
   DropdownMenuItemIndicator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
 } from 'reka-ui'
 import { computed, onMounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,7 +28,7 @@ withDefaults(defineProps<{
 const getPreferences = useHostEventaInvoke(electronChatWindowGetPreferences)
 const setPreferences = useHostEventaInvoke(electronChatWindowSetPreferences)
 // The menu stays disabled until the saved preferences arrive, so it never
-// shows a style or a placement that is not saved.
+// shows a style that is not saved.
 const preferences = shallowRef<ChatWindowPreferences>()
 const { t } = useI18n()
 
@@ -38,8 +36,6 @@ onMounted(async () => {
   preferences.value = await getPreferences({})
 })
 
-// The legacy mode keeps the floating placement, so a switch back to the
-// floating chat restores the placement the user had.
 const styles = computed(() => [
   { mode: 'legacy', icon: 'i-solar:window-frame-bold-duotone', label: t('tamagotchi.stage.chat-window.style.legacy') },
   { mode: 'floating', icon: 'i-solar:chat-round-dots-bold-duotone', label: t('tamagotchi.stage.chat-window.style.floating') },
@@ -71,10 +67,6 @@ async function apply(changes: Partial<ChatWindowPreferences>) {
 async function selectStyle(mode: ChatWindowMode) {
   if (mode !== preferences.value?.mode)
     await apply({ mode })
-}
-
-async function setAttached(attached: boolean) {
-  await apply({ placement: attached ? 'attached' : 'free' })
 }
 
 const itemClasses = [
@@ -119,20 +111,5 @@ const itemClasses = [
         </DropdownMenuItemIndicator>
       </DropdownMenuRadioItem>
     </DropdownMenuRadioGroup>
-    <template v-if="preferences?.mode === 'floating'">
-      <DropdownMenuSeparator :class="['mx-2 h-px bg-neutral-200/80 dark:bg-neutral-700/80']" />
-      <DropdownMenuCheckboxItem
-        :model-value="preferences.placement === 'attached'"
-        :class="itemClasses"
-        @update:model-value="setAttached"
-        @select.prevent
-      >
-        <div :class="['i-solar:magnet-bold-duotone', 'size-4 shrink-0']" />
-        <span :class="['flex-1']">{{ t('tamagotchi.stage.chat-window.style.attached') }}</span>
-        <DropdownMenuItemIndicator>
-          <div :class="['i-ph:check-bold size-4 shrink-0']" />
-        </DropdownMenuItemIndicator>
-      </DropdownMenuCheckboxItem>
-    </template>
   </DropdownMenu>
 </template>

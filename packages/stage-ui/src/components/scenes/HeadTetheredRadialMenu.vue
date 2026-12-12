@@ -53,6 +53,18 @@ interface AlignSliceDef {
   label: string
 }
 
+interface RadialMenuDisplayBounds {
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+}
+interface RadialMenuDisplay {
+  bounds?: RadialMenuDisplayBounds
+  size?: RadialMenuDisplayBounds
+  isPrimary?: boolean
+}
+
 const props = withDefaults(defineProps<{
   open?: boolean
   sceneRef?: { getHeadPose?: () => HeadPoseData | null | undefined } | null
@@ -61,7 +73,7 @@ const props = withDefaults(defineProps<{
   showModel?: boolean
   monitorCount?: number
   activeMonitor?: number
-  displays?: any[]
+  displays?: RadialMenuDisplay[]
 }>(), {
   open: false,
   stageModelRenderer: 'vrm',
@@ -76,11 +88,11 @@ const emit = defineEmits<{
   (e: 'update:open', val: boolean): void
   (e: 'update:showBackground', val: boolean): void
   (e: 'update:showModel', val: boolean): void
-  (e: 'apply-preset', preset: 'mini' | 'medium' | 'large' | 'full'): void
-  (e: 'apply-alignment', alignment: string): void
-  (e: 'apply-framing', preset: 'full' | 'bust' | 'face'): void
-  (e: 'hide-stage'): void
-  (e: 'select-monitor', monitorId: number): void
+  (e: 'applyPreset', preset: 'mini' | 'medium' | 'large' | 'full'): void
+  (e: 'applyAlignment', alignment: string): void
+  (e: 'applyFraming', preset: 'full' | 'bust' | 'face'): void
+  (e: 'hideStage'): void
+  (e: 'selectMonitor', monitorId: number): void
 }>()
 
 const isOpen = ref(false)
@@ -190,7 +202,7 @@ const LAYER_SLICES = computed(() => [
 const MONITOR_SLICES = computed(() => {
   const displays = props.displays || []
   if (displays.length > 0) {
-    return displays.map((d: any, i: number) => {
+    return displays.map((d: RadialMenuDisplay, i: number) => {
       const w = d.bounds?.width || d.size?.width || 0
       const h = d.bounds?.height || d.size?.height || 0
       const isPortrait = h > w
@@ -271,9 +283,13 @@ const menuTransformStyle = computed(() => {
 // ── Audio Feedback Synthesizer ───────────────────────────────────────────────
 let audioCtx: AudioContext | null = null
 
+interface WindowWithWebkitAudio extends Window {
+  webkitAudioContext?: typeof AudioContext
+}
+
 function playTone(freq: number, durationSec: number, type: OscillatorType = 'sine', gainVal = 0.08) {
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+    const AudioCtx = window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext
     if (!AudioCtx)
       return
     if (!audioCtx)
@@ -300,7 +316,7 @@ function playTone(freq: number, durationSec: number, type: OscillatorType = 'sin
 
 function playOpenSound() {
   playTone(420, 0.12, 'triangle', 0.09)
-  setTimeout(() => playTone(640, 0.15, 'sine', 0.07), 40)
+  setTimeout(playTone, 40, 640, 0.15, 'sine', 0.07)
 }
 
 function playHoverSound() {
@@ -466,7 +482,7 @@ function onSliceClick(idx: number) {
       hoveredIndex.value = null
     }
     else if (wedge.id === 'hide') {
-      emit('hide-stage')
+      emit('hideStage')
       closeMenu()
     }
     else if (wedge.id === 'monitor') {
@@ -475,7 +491,7 @@ function onSliceClick(idx: number) {
         hoveredIndex.value = null
       }
       else {
-        emit('select-monitor', 1)
+        emit('selectMonitor', 1)
         closeMenu()
       }
     }
@@ -483,7 +499,7 @@ function onSliceClick(idx: number) {
   else if (subMenuMode.value === 'size') {
     const preset = SIZE_PRESETS[idx]
     if (preset) {
-      emit('apply-preset', preset.id)
+      emit('applyPreset', preset.id)
       closeMenu()
     }
   }
@@ -505,14 +521,14 @@ function onSliceClick(idx: number) {
       else {
         toast.info('Framing presets are currently calibrated for VRM models.')
       }
-      emit('apply-framing', preset.id)
+      emit('applyFraming', preset.id)
       closeMenu()
     }
   }
   else if (subMenuMode.value === 'align') {
     const dir = ALIGN_SLICES[idx]
     if (dir) {
-      emit('apply-alignment', dir.id)
+      emit('applyAlignment', dir.id)
       closeMenu()
     }
   }
@@ -534,14 +550,14 @@ function onSliceClick(idx: number) {
     }
   }
   else if (subMenuMode.value === 'monitor') {
-    emit('select-monitor', idx + 1)
+    emit('selectMonitor', idx + 1)
     closeMenu()
   }
 }
 
 function selectAlignment(alignment: string) {
   playActionSound()
-  emit('apply-alignment', alignment)
+  emit('applyAlignment', alignment)
   closeMenu()
 }
 
