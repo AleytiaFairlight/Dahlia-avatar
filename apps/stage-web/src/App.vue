@@ -206,7 +206,10 @@ function openOnboardingAfterStartup() {
     </StageTransitionGroup>
 
     <ToasterRoot @close="id => toast.dismiss(id)">
-      <Toaster />
+      <Toaster
+        :theme="isDark ? 'dark' : 'light'"
+        :mobile-offset="{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)', left: '16px', right: '16px' }"
+      />
     </ToasterRoot>
 
     <!-- First Time Setup Dialog -->
