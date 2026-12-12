@@ -194,6 +194,7 @@ describe('setupAutoUpdater', () => {
 
     await service.checkForUpdates()
     await service.downloadUpdate()
+    await service.cancelDownload()
     await service.quitAndInstall()
 
     expect(service.state.status).toBe('disabled')
@@ -220,6 +221,45 @@ describe('setupAutoUpdater', () => {
       provider: 'generic',
       url: 'https://github.com/AleytiaFairlight/Dahlia-avatar/releases/download/v0.8.9',
     })
+  })
+
+  // Stock electron-updater cancels by token: the service hands its token to downloadUpdate() and
+  // Stop flips it, which rejects the download and returns the state to `available` for a retry.
+  it('cancels a running download through IPC and returns to available', async () => {
+    const { ipcMain } = await import('electron')
+    updaterState.instance.downloadUpdate.mockImplementation((token: any) => new Promise((_resolve, reject) => {
+      token?.on?.('cancel', () => reject(new Error('cancelled')))
+    }))
+    const { createAutoUpdaterService, setupAutoUpdater } = await import('./auto-updater')
+    const service = setupAutoUpdater()
+    const { context, window } = createWindowIpc(ipcMain)
+    createAutoUpdaterService({ context: createWindowContext(window).context, window, service })
+
+    const handlerOf = (event: string) => updaterState.instance.on.mock.calls.find(([name]) => name === event)?.[1]
+    handlerOf('update-available')?.({ version: '0.9.0-beta.6', files: [], releaseDate: '' })
+    const downloading = service.downloadUpdate()
+    await vi.waitFor(() => expect(updaterState.instance.downloadUpdate).toHaveBeenCalledTimes(1))
+    handlerOf('download-progress')?.({ percent: 10, bytesPerSecond: 1024, transferred: 100, total: 1000 })
+    expect(service.state.status).toBe('downloading')
+
+    const nextState = await defineInvoke(context, autoUpdaterEventa.cancelDownload)()
+    await downloading
+
+    expect(updaterState.instance.downloadUpdate.mock.calls[0]?.[0]?.cancelled).toBe(true)
+    expect(nextState).toMatchObject({ status: 'available', info: { version: '0.9.0-beta.6' } })
+    expect(service.state.status).toBe('available')
+  })
+
+  it('does not block switching lanes while the next check is in flight', async () => {
+    updaterState.instance.checkForUpdates.mockImplementation(() => new Promise(() => {}))
+    const { setupAutoUpdater } = await import('./auto-updater')
+    const service = setupAutoUpdater()
+
+    // Resolves even though every underlying check stays pending: the lane change only starts it.
+    await service.setPreferredUpdateLane('nightly')
+
+    expect(service.getPreferredUpdateLane()).toBe('nightly')
+    await vi.waitFor(() => expect(updaterState.instance.checkForUpdates).toHaveBeenCalled())
   })
 
   it.each(laneMatrix)('supports AIRI_UPDATE_CHANNEL override for lane=%s', async (lane) => {

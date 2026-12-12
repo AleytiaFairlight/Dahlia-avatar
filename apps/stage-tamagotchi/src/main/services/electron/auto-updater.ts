@@ -11,6 +11,7 @@ import process from 'node:process'
 import { appendFile, mkdir, rm } from 'node:fs/promises'
 import { dirname, join, normalize } from 'node:path'
 
+import { CancellationToken } from 'builder-util-runtime'
 import electronUpdater from 'electron-updater'
 import semver from 'semver'
 
@@ -240,7 +241,7 @@ interface AppUpdaterEvents {
 export interface AppUpdaterLike {
   on: <E extends keyof AppUpdaterEvents>(event: E, listener: AppUpdaterEvents[E]) => unknown
   checkForUpdates: () => Promise<unknown>
-  downloadUpdate: () => Promise<unknown>
+  downloadUpdate: (cancellationToken?: CancellationToken) => Promise<unknown>
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => Promise<void> | void
   setFeedURL?: (options: { provider: 'generic', url: string }) => void
   logger?: unknown
@@ -271,6 +272,7 @@ export interface AutoUpdater {
   state: AutoUpdaterState
   checkForUpdates: () => Promise<void>
   downloadUpdate: () => Promise<void>
+  cancelDownload: () => Promise<void>
   quitAndInstall: () => Promise<void>
   getPreferredUpdateLane: () => UpdateLane | undefined
   setPreferredUpdateLane: (lane: UpdateLane | undefined) => Promise<void>
@@ -324,6 +326,7 @@ function createDisabledAutoUpdater(options: AutoUpdaterOptions): AutoUpdater {
     state,
     async checkForUpdates() {},
     async downloadUpdate() {},
+    async cancelDownload() {},
     async quitAndInstall() {},
     getPreferredUpdateLane() {
       return storedPreferredLane
@@ -557,6 +560,9 @@ export function setupAutoUpdater(options: AutoUpdaterOptions = {}): AutoUpdater 
   let downloadPromise: Promise<void> | undefined
   // `quitAndInstall` starts the app quit. It stays true because the app process ends after the install starts.
   let installStarted = false
+  // Stock electron-updater has no cancelDownload(): cancelling the token handed to downloadUpdate()
+  // rejects the download with CancellationError and emits no `error` event.
+  let downloadCancellationToken: CancellationToken | undefined
 
   async function download() {
     await semaphore.acquire()
@@ -567,7 +573,22 @@ export function setupAutoUpdater(options: AutoUpdaterOptions = {}): AutoUpdater 
       if (state.status === 'downloaded')
         return
 
-      await autoUpdater.downloadUpdate()
+      downloadCancellationToken = new CancellationToken()
+      try {
+        await autoUpdater.downloadUpdate(downloadCancellationToken)
+      }
+      catch (error) {
+        if (!downloadCancellationToken.cancelled)
+          throw error
+
+        // Cancelled by Stop or by a lane switch. Back to `available` so the download can be retried,
+        // unless the switch already moved the state on (checking/idle wins over this stale download).
+        if (state.status === 'downloading')
+          broadcast(state.info ? { status: 'available', info: state.info } : { status: 'available' })
+      }
+      finally {
+        downloadCancellationToken = undefined
+      }
     }
     finally {
       semaphore.release()
@@ -594,6 +615,15 @@ export function setupAutoUpdater(options: AutoUpdaterOptions = {}): AutoUpdater 
       })
 
       await downloadPromise
+    },
+    async cancelDownload() {
+      const token = downloadCancellationToken
+      if (!token)
+        return
+
+      token.cancel()
+      // Settle first, so the state returned to the renderer already reports the cancelled download.
+      await downloadPromise?.catch(() => {})
     },
     async quitAndInstall() {
       await semaphore.acquire()
@@ -622,10 +652,16 @@ export function setupAutoUpdater(options: AutoUpdaterOptions = {}): AutoUpdater 
 
       storedPreferredLane = lane
       options.setStoredUpdateLane?.(lane)
+      // Switching lanes abandons a running download: stock electron-updater would otherwise keep
+      // downloading from the old lane's feed and report that version under the new lane.
+      downloadCancellationToken?.cancel()
       resetPreparedFeedForLaneChange()
-      // Keep UI state consistent with the newly selected lane.
-      // A fresh check runs right after channel update from renderer.
-      broadcast({ status: 'idle' })
+      // Start the check without waiting for any download to finish, so the channel selector stays
+      // responsive mid-download. A check already in flight reports the old lane, so wait it out first.
+      void (async () => {
+        await checkPromise
+        await service.checkForUpdates()
+      })()
     },
     subscribe(callback) {
       hooks.add(callback)
@@ -687,6 +723,10 @@ export function createAutoUpdaterService(params: { context: ReturnType<typeof cr
     }),
     defineInvokeHandler(context, autoUpdaterEventa.downloadUpdate, async () => {
       await service.downloadUpdate()
+      return service.state
+    }),
+    defineInvokeHandler(context, autoUpdaterEventa.cancelDownload, async () => {
+      await service.cancelDownload()
       return service.state
     }),
     defineInvokeHandler(context, electronGetUpdaterPreferences, async () => ({
