@@ -38,6 +38,7 @@ import {
 import { useChatDockTurn } from '../composables/use-chat-dock-turn'
 import { useChatDraftHandover } from '../composables/use-chat-draft-handover'
 import { dismissOverlays, useChatFloatingClickThrough } from '../composables/use-chat-floating-click-through'
+import { useChatFloatingDragRegions } from '../composables/use-chat-floating-drag-regions'
 import { useChatMagnet } from '../composables/use-chat-magnet'
 import { useChatShell } from '../composables/use-chat-shell'
 import { useControlsIslandStore } from '../stores/controls-island'
@@ -105,6 +106,7 @@ const shell = useChatShell({
   history: () => interactiveArea.value?.historyLayer?.querySelector<HTMLElement>('.chat-history-list') ?? null,
   composer: () => interactiveArea.value?.composerLayer ?? null,
 })
+const shellMoving = shell.moving
 // The message feed has no panel behind it, so a dock across the top would hang in the air. An attached feed stands
 // its dock up along the side of the character instead. A free chat has no character beside it.
 
@@ -484,8 +486,8 @@ interface HeldPointer {
 /** `undefined` when no handle is held. */
 let heldPointer: HeldPointer | undefined
 
-function holdPointer(event: PointerEvent, direction?: ResizeDirection) {
-  const element = event.currentTarget as HTMLElement
+/** `element` takes the pointer capture. It is the pressed handle, unless a drag region names another element. */
+function holdPointer(event: PointerEvent, direction?: ResizeDirection, element = event.currentTarget as HTMLElement) {
   element.setPointerCapture(event.pointerId)
   heldPointer = {
     element,
@@ -603,6 +605,15 @@ function moveByKeyboard(delta: WindowDelta) {
   endKeyboardMove()
   return moveTo(keyboardPosition)
 }
+
+// The bars and the islands also move the window. See `useChatFloatingDragRegions`.
+const { grabbing } = useChatFloatingDragRegions({
+  root: panel,
+  held: () => heldPointer !== undefined,
+  start: (press, element) => holdPointer(press, undefined, element),
+  move: moveWithHeldPointer,
+  end: releasePointer,
+})
 </script>
 
 <template>
@@ -619,6 +630,8 @@ function moveByKeyboard(delta: WindowDelta) {
         ref="panel"
         :class="[
           'absolute inset-y-0 inset-x-0 flex flex-col gap-1 rounded-3xl pt-3',
+          shellMoving ? 'chat-shell-moving' : '',
+          grabbing ? 'chat-window-grabbing' : '',
           // macOS draws native glass behind this fill. Other platforms have no glass, so the same 80% fill shows the desktop.
           danmaku ? '' : glassBackdrop ? 'bg-white/80 dark:bg-neutral-900/80' : 'bg-neutral-50 dark:bg-neutral-950',
         ]"
@@ -643,7 +656,7 @@ function moveByKeyboard(delta: WindowDelta) {
             The dock stays over the island, so the island can hide under its edge. A dock that stands up draws its
             shadow on this wrapper, because the clip that turns it into its bar would cut a box shadow.
           -->
-          <div :class="['relative z-1 min-w-0', verticalDock ? 'drop-shadow-md' : '']">
+          <div data-window-drag :class="['relative z-1 min-w-0', verticalDock ? 'drop-shadow-md' : '']">
             <Dock
               ref="dock"
               variant="blurry"
@@ -928,6 +941,19 @@ function moveByKeyboard(delta: WindowDelta) {
 :deep(.chat-composer-tab-leave-to) {
   height: 0;
   opacity: 0;
+}
+
+/* A drag region is a title bar. Its text and images do not select or start a drag of their own. */
+:deep([data-window-drag]),
+:deep([data-window-drag] *) {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* A drag from an island or a control shows a closed hand over every part, also over the buttons with their own cursor. */
+.chat-window-grabbing,
+.chat-window-grabbing :deep(*) {
+  cursor: grabbing !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

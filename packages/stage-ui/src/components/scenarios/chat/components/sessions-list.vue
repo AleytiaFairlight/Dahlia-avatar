@@ -240,7 +240,7 @@ const rowPlaceholder = computed(() => ({ containIntrinsicSize: `auto ${SESSION_R
         props.compact ? 'mb-1' : 'mb-2',
       ]"
     >
-    <div :class="['flex shrink-0 items-center']">
+    <div data-window-drag :class="['flex shrink-0 items-center']">
       <BasicButton
         v-if="props.compact"
         block
