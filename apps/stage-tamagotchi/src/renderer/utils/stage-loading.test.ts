@@ -9,7 +9,7 @@ describe('isStageLoading', () => {
   })
 
   it('stops when the Stage mounts or reports an error', () => {
-    expect(isStageLoading({ componentState: 'mounted', stageModelRenderer: 'live2d', hasRenderError: false })).toBe(false)
+    expect(isStageLoading({ componentState: 'mounted', stageModelRenderer: 'vrm', hasRenderError: false })).toBe(false)
     expect(isStageLoading({ componentState: 'loading', stageModelRenderer: 'vrm', hasRenderError: true })).toBe(false)
   })
 
