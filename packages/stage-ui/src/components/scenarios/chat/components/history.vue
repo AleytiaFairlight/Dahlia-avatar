@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VirtualizerHandle } from 'virtua/vue'
+import type { Component } from 'vue'
 
 import type { ChatToolCallRerunEvent, ToolCallRerunRequest } from '../../../../stores/tool-call-rerun'
 import type { ChatHistoryItem, StreamingAssistantMessage } from '../../../../types/chat'
@@ -80,6 +81,9 @@ const props = withDefaults(defineProps<{
   toolCallRenderers?: ChatToolCallRendererRegistry
   /** Widgets for tool results. Each assistant message passes them to its tool call groups. */
   toolCallWidgets?: ChatToolCallWidgetRegistry
+  /** What an app shows under a group of tool calls. Each assistant message passes it on. */
+  toolCallAddon?: Component
+  readonly?: boolean
   /**
    * Dahlia: the messages' menus have Edit, Branch from here, Delete everything after and, for her pictures, Set as
    * background. The host binds their events, as `useDahliaHistoryActions` handles them.
@@ -99,6 +103,7 @@ const props = withDefaults(defineProps<{
   expiredBefore: 0,
   toolCallRenderers: () => ({}),
   toolCallWidgets: () => ({}),
+  readonly: false,
   dahliaActions: false,
   dahliaFloat: false,
 })
@@ -452,6 +457,9 @@ function emitToolCallRerun(
               :can-trim="canTrimMessage(index)"
               :can-set-background="!!pictureOf(message)"
               :can-float="dahliaFloat && !!pictureOf(message)"
+              :tool-call-addon="toolCallAddon"
+              :can-delete="!readonly"
+              :can-rerun="!readonly"
               @copy="emitCopyMessage(message, index)"
               @delete="emitDeleteMessage(message, index)"
               @reply="emitReplyMessage(message)"

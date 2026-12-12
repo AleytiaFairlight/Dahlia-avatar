@@ -1,6 +1,8 @@
 # computer-use-mcp
 
-AIRI-specific desktop orchestration MCP service. Windows uses the AUV Runner for native observation and input; Terminal remains the process-launch lane.
+This package executes desktop, terminal, browser, and workflow operations for Dahlia. On Windows it uses the AUV Runner for native observation and input; Terminal remains the process-launch lane.
+Dahlia owns planning and the Desktop Host approval in the chat.
+This package owns execution, workflow steps, trace, and the service approval mode.
 
 ## Why This Exists
 
@@ -273,7 +275,7 @@ One list does not replace the other.
 
 The Host settings are `ask`, `auto`, and `full`.
 They live in the desktop app and are documented in `apps/stage-tamagotchi/README.md`.
-A direct MCP client does not receive that approval window.
+A direct MCP client does not receive that approval.
 
 This service reads `COMPUTER_USE_APPROVAL_MODE`:
 
@@ -286,7 +288,7 @@ In `actions` and `all`, a caller cannot approve its own pending action or claim 
 Workflow `autoApprove` cannot weaken the server mode.
 Unrestricted CDP evaluation, navigation, and delegated browser execution stay closed while the server requires approval.
 `desktop_approve_pending_action` returns denied in those modes.
-These restrictions are not the Desktop Host approval window.
+These restrictions are not the Desktop Host approval.
 
 ## Execution records
 
@@ -449,10 +451,10 @@ Example Windows AUV entry:
 }
 ```
 
-The current AIRI desktop attachment forwards the MCP tool catalog and calls.
-Bundled AIRI sessions bind the private Computer Use nonce to the existing Host approval window.
+The Desktop Host binds a private credential and asks the owner in its own chat.
+An external MCP client does not receive that approval.
+In `actions` and `all`, `desktop_approve_pending_action` still returns denied.
 External MCP clients still need their own trusted adapter before `actions` or `all` can dispatch approved mutations.
-The public `desktop_approve_pending_action` tool returns `denied` in those modes.
 Keep approved writes closed until a trusted host adapter binds identity, target, cancellation, and actual execution settlement.
 
 For browser DOM automation, `computer-use-mcp` also exposes a local WebSocket bridge that matches the user's Chrome extension bridge pattern:
