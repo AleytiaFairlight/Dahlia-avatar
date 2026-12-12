@@ -13,7 +13,7 @@ import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useChatInterruption } from '@proj-airi/stage-layouts/composables/use-chat-interruption'
 import { bundledTerminalServerName } from '@proj-airi/stage-shared/terminal-approval'
 import { ChatBackgroundTasks, ChatHistory, JournalPreviewModal } from '@proj-airi/stage-ui/components'
-import { ChatImageAttachmentPreview, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, DahliaImagineDialog, DahliaMemorySearchDialog, useChatComposer, useChatImages, useDahliaHistoryActions, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatImageAttachmentPreview, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, ChatSendFlight, DahliaImagineDialog, DahliaMemorySearchDialog, useChatComposer, useChatImages, useDahliaHistoryActions, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { DahliaReplySuggestions } from '@proj-airi/stage-ui/components/scenarios/chat/dahlia-reply-suggestions'
 import { useAnalytics } from '@proj-airi/stage-ui/composables/use-analytics'
 import { useLlmToolsStore } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
@@ -27,7 +27,7 @@ import { BasicTextarea, DropdownMenu, GhostButton, MenuItem, MenuSeparator } fro
 import { until, useAsyncState, useElementSize, useLocalStorage, usePreferredReducedMotion } from '@vueuse/core'
 import { nanoid } from 'nanoid/non-secure'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, onUnmounted, provide, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ApprovalGrantModePicker from './approval-grant-mode-picker.vue'
@@ -264,11 +264,32 @@ function sendToChat(payload: ChatSendPayload) {
 }
 provide(chatOwnerSendKey, sendToChat)
 
+// A message that the owner sends shows in the history at once, and its text flies from the composer into its bubble.
+const sendFlight = new ChatSendFlight(() => viewportLayout.value?.flightLayer, () => reducedMotion.value === 'reduce')
+const messageInputField = useTemplateRef<InstanceType<typeof BasicTextarea>>('message-input')
+watch(activeSessionId, () => sendFlight.cancel())
+onScopeDispose(() => sendFlight.cancel())
+
 const composer = useChatComposer<ChatImageAttachment>({
   activeSessionId,
   // Dahlia: each window (chat, floating chat, fullscreen) keeps its own unsent text across a restart.
   draftStorageKey: `dahlia/chat-draft/desktop${window.location.hash.split('?')[0] || '#/'}`,
+  onSubmit: (submission) => {
+    // A send with images shows when the chat stores it. The stored message refers to stored images, so a row that
+    // showed the images of the composer first loads them a second time.
+    if (submission.attachments.length > 0)
+      return
+    const field = messageInputField.value?.$el
+    // The text flies alone. A reply target sits above the text in the bubble, so that bubble shows in its place.
+    sendFlight.launch(
+      { id: submission.messageId, text: submission.text, replyToMessageId: submission.replyToMessageId },
+      field instanceof HTMLTextAreaElement && !submission.replyToMessageId ? field : undefined,
+    )
+  },
+  // A failed send gives its text back to the composer, so its row and its flight go away. Other sends keep theirs.
+  onSubmitFailed: submission => sendFlight.cancel(submission.messageId),
   send: submission => sendToChat({
+    messageId: submission.messageId,
     sessionId: submission.sessionId,
     text: submission.text,
     replyToMessageId: submission.replyToMessageId,
@@ -559,6 +580,7 @@ defineExpose({
         :messages="historyMessages"
         :assistant-label="assistantLabel"
         :sending="isActiveSessionSending"
+        :send-flight="sendFlight"
         :streaming-message="visibleStreamingMessage"
         :tail-inset="tailInset"
         :head-inset="props.headInset"
@@ -693,6 +715,7 @@ defineExpose({
             @cancel="handleCancelReply"
           />
           <BasicTextarea
+            ref="message-input"
             v-model="messageInput"
             :submit-on-enter="false"
             :readonly="voiceActive"
@@ -704,6 +727,9 @@ defineExpose({
               solidSurfaces ? 'min-h-[2lh] py-2' : 'min-h-[calc(1lh+0.5rem)] py-1',
               'text-neutral-700 placeholder:text-neutral-400 dark:text-neutral-200 dark:placeholder:text-neutral-500',
               'transition-colors duration-200 ease-out motion-reduce:transition-none',
+              // The placeholder shows after a sent text has left the field, so the two never cover each other.
+              'placeholder:transition-opacity placeholder:duration-200 placeholder:ease-linear',
+              sendFlight.flying.value ? 'placeholder:opacity-0' : '',
             ]"
             @compositionstart="isComposing = true"
             @compositionend="isComposing = false"

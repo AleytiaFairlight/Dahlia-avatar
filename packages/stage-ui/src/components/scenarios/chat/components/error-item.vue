@@ -14,7 +14,6 @@ const props = withDefaults(defineProps<{
   message: ErrorMessage
   label: string
   retryLabel?: string
-  scrollContainer?: HTMLElement | null
   canRetry?: boolean
   showPlaceholder?: boolean
   variant?: 'desktop' | 'mobile'
@@ -22,7 +21,6 @@ const props = withDefaults(defineProps<{
   surface?: 'translucent' | 'opaque'
 }>(), {
   canRetry: false,
-  scrollContainer: null,
   showPlaceholder: false,
   variant: 'desktop',
   surface: 'translucent',
@@ -70,14 +68,12 @@ const copyText = computed(() => getChatHistoryItemCopyText(props.message as Chat
       :copy-text="copyText"
       :can-delete="!showPlaceholder"
       :can-retry="canRetry && !showPlaceholder"
-      :scroll-container="scrollContainer"
       @copy="emit('copy')"
       @retry="emit('retry')"
       @delete="emit('delete')"
     >
-      <template #default="{ setMeasuredElement }">
+      <template #default>
         <div
-          :ref="setMeasuredElement"
           :class="[
             'chat-message-item-container',
             boxClasses,
